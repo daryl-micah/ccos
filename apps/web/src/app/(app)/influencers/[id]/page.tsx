@@ -20,6 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Modal } from "@/components/ui/modal";
 import { InstagramCard } from "@/components/influencers/instagram-card";
 import { InfluencerForm } from "@/components/influencers/influencer-form";
+import { ScorecardCard } from "@/components/influencers/scorecard-card";
 import { YouTubeCard } from "@/components/influencers/youtube-card";
 import {
   Table,
@@ -116,6 +117,8 @@ export default function InfluencerDetailPage({
         >
           <ArrowLeft className="size-4" /> All influencers
         </Link>
+
+        <ScorecardCard influencerId={id} />
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <Card>

@@ -9,6 +9,7 @@ import type {
   CampaignInfluencerResults,
   CampaignRanking,
   CreatorRanking,
+  CreatorScorecard,
   Deliverable,
   GroupRanking,
   Influencer,
@@ -208,6 +209,8 @@ export const api = {
   analytics: {
     creators: (owner?: string) =>
       request<CreatorRanking[]>(`/analytics/creators${qs({ owner })}`),
+    scorecard: (influencerId: string) =>
+      request<CreatorScorecard>(`/analytics/creators/${influencerId}/scorecard`),
     cities: (owner?: string) =>
       request<GroupRanking[]>(`/analytics/cities${qs({ owner })}`),
     categories: (owner?: string) =>
@@ -241,6 +244,9 @@ export const api = {
       `${BASE_URL}/export/campaigns/${campaignId}/posts`,
     /** Overall campaigns tracker Excel (all campaigns). */
     exportTrackerUrl: () => `${BASE_URL}/export/tracker`,
+    /** One creator's cross-campaign scorecard Excel. */
+    exportCreatorScorecardUrl: (influencerId: string) =>
+      `${BASE_URL}/export/creators/${influencerId}/scorecard`,
     /** Upload a CSV/Excel file to bulk-create influencers. */
     importInfluencers: async (file: File): Promise<ImportResult> => {
       const body = new FormData();

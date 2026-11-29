@@ -223,6 +223,40 @@ export interface CreatorRanking {
   repeat_candidate: boolean;
 }
 
+export type RebookVerdict = "yes" | "maybe" | "no" | "insufficient_data";
+
+export interface ScorecardCampaign {
+  campaign_id: string;
+  name: string;
+  status: string;
+  start_date: string | null;
+  end_date: string | null;
+  spend: number;
+  revenue: number;
+  roas: number | null;
+  views: number;
+  engagement_rate: number | null;
+}
+
+/** GET /analytics/creators/{id}/scorecard */
+export interface CreatorScorecard extends CreatorRanking {
+  views: number;
+  avg_engagement_rate_reach: number | null;
+  /** 0..1 share of due deliverables posted on time; null when none are due. */
+  on_time_rate: number | null;
+  posts_delivered: number;
+  posts_committed: number;
+  last_collaborated: string | null;
+  latest_followers: number | null;
+  org: {
+    median_roas: number | null;
+    median_engagement_rate: number | null;
+  };
+  rebook: RebookVerdict;
+  reasons: string[];
+  per_campaign: ScorecardCampaign[];
+}
+
 export interface GroupRanking {
   creators: number;
   spend: number;
