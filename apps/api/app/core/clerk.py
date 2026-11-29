@@ -8,6 +8,8 @@ would let a user self-approve. See PRODUCT.md Decisions Log ("Gated
 private-beta onboarding — approval is organization creation").
 """
 
+import time
+
 import httpx
 
 from app.core.config import settings
@@ -35,3 +37,29 @@ async def is_org_member(org_id: str, user_id: str) -> bool:
         )
         resp.raise_for_status()
     return resp.json().get("total_count", 0) > 0
+
+
+# org_id -> (fetched_at, {"name", "image_url"}). shortcut: per-process cache,
+# fine at this scale; move to a shared cache if Clerk rate limits bite.
+_ORG_CACHE: dict[str, tuple[float, dict]] = {}
+_ORG_TTL = 600.0
+
+
+async def get_organization(org_id: str) -> dict | None:
+    """Public branding for an org: ``{"name", "image_url"}``; None if Clerk fails."""
+    hit = _ORG_CACHE.get(org_id)
+    if hit and time.monotonic() - hit[0] < _ORG_TTL:
+        return hit[1]
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(
+                f"{_BASE_URL}/organizations/{org_id}",
+                headers={"Authorization": f"Bearer {settings.clerk_secret_key}"},
+            )
+            resp.raise_for_status()
+        data = resp.json()
+    except (httpx.HTTPError, ValueError):
+        return None
+    org = {"name": data.get("name"), "image_url": data.get("image_url")}
+    _ORG_CACHE[org_id] = (time.monotonic(), org)
+    return org
