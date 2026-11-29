@@ -33,6 +33,22 @@ ACQUISITION_NAMES = ["installs", "leads", "bookings", "purchases", "acquisitions
 POST_ENGAGEMENT_COMPONENTS = ("likes", "comments", "shares")
 
 
+# Lower wins. Unlisted collected sources (youtube, firebase, ...) rank with scrape.
+_SOURCE_RANK = {
+    MetricSource.MANUAL: 0,
+    MetricSource.INSTAGRAM_API: 1,
+    MetricSource.CALCULATED: 3,
+}
+
+
+def pick(rows: list[Metric]) -> Metric | None:
+    """The authoritative row: manual > instagram_api > scrape/other > calculated,
+    newest first within a source."""
+    if not rows:
+        return None
+    return min(rows, key=lambda m: (_SOURCE_RANK.get(m.source, 2), -m.captured_at.timestamp()))
+
+
 def _mean(values: list[float]) -> float | None:
     return sum(values) / len(values) if values else None
 
@@ -95,12 +111,8 @@ async def recompute_post_engagement(
     )
 
     def latest(name: str) -> float | None:
-        candidates = [m for m in rows if m.metric_name == name]
-        if not candidates:
-            return None
-        manual = [m for m in candidates if m.source == MetricSource.MANUAL]
-        newest = max(manual or candidates, key=lambda m: m.captured_at)
-        return float(newest.metric_value)
+        winner = pick([m for m in rows if m.metric_name == name])
+        return float(winner.metric_value) if winner is not None else None
 
     engagement = sum((latest(n) or 0) for n in POST_ENGAGEMENT_COMPONENTS)
 
@@ -176,21 +188,25 @@ async def _latest_influencer_metric(
     influencer_id: uuid.UUID,
     org_id: str,
     metric_name: str,
-    source: MetricSource,
+    *sources: MetricSource,
 ) -> float | None:
-    row = await db.scalar(
-        select(Metric)
-        .where(
-            Metric.influencer_id == influencer_id,
-            Metric.org_id == org_id,
-            Metric.metric_name == metric_name,
-            Metric.source == source,
-            Metric.deleted_at.is_(None),
+    """Newest value from the first of ``sources`` (precedence order) that has one."""
+    for source in sources:
+        row = await db.scalar(
+            select(Metric)
+            .where(
+                Metric.influencer_id == influencer_id,
+                Metric.org_id == org_id,
+                Metric.metric_name == metric_name,
+                Metric.source == source,
+                Metric.deleted_at.is_(None),
+            )
+            .order_by(Metric.captured_at.desc())
+            .limit(1)
         )
-        .order_by(Metric.captured_at.desc())
-        .limit(1)
-    )
-    return float(row.metric_value) if row is not None else None
+        if row is not None:
+            return float(row.metric_value)
+    return None
 
 
 async def _latest_post_profile_denominator(
@@ -201,7 +217,7 @@ async def _latest_post_profile_denominator(
             db, influencer_id, org_id, "subscribers", MetricSource.YOUTUBE
         )
     return await _latest_influencer_metric(
-        db, influencer_id, org_id, "followers", MetricSource.INSTAGRAM
+        db, influencer_id, org_id, "followers", MetricSource.INSTAGRAM_API, MetricSource.INSTAGRAM
     )
 
 
@@ -221,9 +237,14 @@ async def recompute_for_ci(db: AsyncSession, ci: CampaignInfluencer, org_id: str
         )
     )
 
-    by_name: dict[str, list[Metric]] = defaultdict(list)
+    # One winning row per (name, post): a post synced by both the official API
+    # and the scraper must count once. CI-level rows (no post) stay separate.
+    groups: dict[tuple[str, uuid.UUID], list[Metric]] = defaultdict(list)
     for m in metrics:
-        by_name[m.metric_name].append(m)
+        groups[(m.metric_name, m.post_id or m.id)].append(m)
+    by_name: dict[str, list[Metric]] = defaultdict(list)
+    for (name, _), group in groups.items():
+        by_name[name].append(pick(group))
 
     def values(name: str) -> list[float]:
         return [float(m.metric_value) for m in by_name.get(name, [])]
@@ -233,12 +254,8 @@ async def recompute_for_ci(db: AsyncSession, ci: CampaignInfluencer, org_id: str
         return sum(vals) if vals else None
 
     def latest(name: str) -> float | None:
-        rows = by_name.get(name, [])
-        if not rows:
-            return None
-        manual = [m for m in rows if m.source == MetricSource.MANUAL]
-        newest = max(manual or rows, key=lambda m: m.captured_at)
-        return float(newest.metric_value)
+        winner = pick(by_name.get(name, []))
+        return float(winner.metric_value) if winner is not None else None
 
     acquisitions = sum((total(n) or 0) for n in ACQUISITION_NAMES) or None
 
@@ -333,7 +350,12 @@ async def _profile_audience_for_ci(
             db, ci.influencer_id, org_id, "subscribers", MetricSource.YOUTUBE
         )
     followers = await _latest_influencer_metric(
-        db, ci.influencer_id, org_id, "followers", MetricSource.INSTAGRAM
+        db,
+        ci.influencer_id,
+        org_id,
+        "followers",
+        MetricSource.INSTAGRAM_API,
+        MetricSource.INSTAGRAM,
     )
     if followers is not None:
         return followers

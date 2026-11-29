@@ -77,6 +77,7 @@ export type Platform = "instagram" | "youtube" | "other";
 export type MetricSource =
   | "manual"
   | "instagram"
+  | "instagram_api"
   | "youtube"
   | "firebase"
   | "appsflyer"
@@ -226,6 +227,23 @@ export interface InstagramStatus {
   connected: boolean;
   username: string | null;
   source: string | null;
+  /** Official creator-OAuth flow is configured and switched on. */
+  official_enabled: boolean;
+}
+
+export interface InstagramConnection extends Timestamped {
+  influencer_id: string;
+  ig_user_id: string | null;
+  username: string | null;
+  status: "pending" | "active" | "expired" | "revoked";
+  token_expires_at: string | null;
+  last_synced_at: string | null;
+  last_error: string | null;
+}
+
+export interface InstagramConnectLink {
+  url: string;
+  expires_at: string;
 }
 
 // --- YouTube (Phase 4) ---

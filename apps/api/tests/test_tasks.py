@@ -58,8 +58,8 @@ async def test_instagram_snapshot_survives_one_failure(session_factory, monkeypa
 
     result = await tasks.collect_all_instagram(org_id=org_filter)
     if org_filter:
-        assert result == {"synced": 1, "failed": 1}
+        assert result == {"synced": 1, "failed": 1, "skipped": 0}
         assert stored == ["ok_user"]
     else:
-        assert result == {"synced": 2, "failed": 1}
+        assert result == {"synced": 2, "failed": 1, "skipped": 0}
         assert sorted(stored) == ["ok_user", "other_user"]

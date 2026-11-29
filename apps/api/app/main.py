@@ -4,7 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_router
-from app.api.routes import beta_applications, public_reports
+from app.api.routes import beta_applications, instagram_public, public_reports
 from app.core.config import settings
 
 PUBLIC_PREFIX = f"{settings.api_v1_prefix}/public/"
@@ -53,6 +53,9 @@ app.include_router(beta_applications.router, prefix=settings.api_v1_prefix, tags
 # Outside api_router too: share-link viewers are anonymous. Org comes from the
 # link row, never the request.
 app.include_router(public_reports.router, prefix=settings.api_v1_prefix)
+
+# Outside api_router: called by creators with no CCOS login, and by Meta.
+app.include_router(instagram_public.router, prefix=settings.api_v1_prefix)
 
 
 @app.middleware("http")

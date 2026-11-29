@@ -5,8 +5,10 @@ import { ExternalLink, Instagram, RefreshCw } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import type { InstagramPost, Metric } from "@/lib/types";
 import { formatNumber } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { InstagramConnect } from "@/components/influencers/instagram-connect";
 
 // `decimals` keeps fractional precision for rate-style metrics; count metrics
 // (followers, likes, comments, posts) render as whole numbers.
@@ -44,18 +46,25 @@ export function InstagramCard({
   instagramUsername: string | null;
   initialMetrics: Metric[];
 }) {
-  // Latest value per Instagram metric name.
+  // Latest value per Instagram metric name; official API rows beat scrape.
   const [values, setValues] = React.useState<Record<string, number>>(() => {
-    const out: Record<string, number> = {};
-    const latest: Record<string, string> = {};
+    const best: Record<string, Metric> = {};
+    const rank = (m: Metric) => (m.source === "instagram_api" ? 1 : 0);
     for (const m of initialMetrics) {
-      if (!latest[m.metric_name] || m.captured_at > latest[m.metric_name]) {
-        latest[m.metric_name] = m.captured_at;
-        out[m.metric_name] = Number(m.metric_value);
+      const cur = best[m.metric_name];
+      if (
+        !cur ||
+        rank(m) > rank(cur) ||
+        (rank(m) === rank(cur) && m.captured_at > cur.captured_at)
+      ) {
+        best[m.metric_name] = m;
       }
     }
-    return out;
+    return Object.fromEntries(
+      Object.entries(best).map(([k, m]) => [k, Number(m.metric_value)]),
+    );
   });
+  const verified = initialMetrics.some((m) => m.source === "instagram_api");
   const [lastSynced, setLastSynced] = React.useState<string | null>(() => {
     const times = initialMetrics.map((m) => m.captured_at).sort();
     return times.length ? times[times.length - 1] : null;
@@ -118,6 +127,7 @@ export function InstagramCard({
       <CardHeader className="flex-row items-center justify-between">
         <CardTitle className="flex items-center gap-2">
           <Instagram className="size-4" /> Instagram
+          {verified ? <Badge variant="success">Verified</Badge> : null}
         </CardTitle>
         {instagramUsername && connected !== false ? (
           <Button size="sm" onClick={sync} disabled={busy}>
@@ -206,6 +216,7 @@ export function InstagramCard({
             ) : null}
           </>
         )}
+        <InstagramConnect influencerId={influencerId} />
       </CardContent>
     </Card>
   );

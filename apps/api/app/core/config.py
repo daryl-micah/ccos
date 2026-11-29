@@ -33,6 +33,21 @@ class Settings(BaseSettings):
     instagram_sessionid: str = ""
     instagram_session_dir: str = "instagram_sessions"
 
+    # Official Instagram API (Instagram API with Instagram Login). Creators
+    # authorize their own professional account; see services/instagram_api.py.
+    # ``instagram_redirect_uri`` is the public URL of this API's
+    # ``/api/v1/instagram/oauth/callback`` and must match the Meta app config.
+    # ``instagram_token_key``: comma-separated Fernet keys, newest first
+    # (MultiFernet rotation). Losing every key loses every connection.
+    meta_app_id: str = ""
+    meta_app_secret: str = ""
+    instagram_redirect_uri: str = ""
+    instagram_token_key: str = ""
+    instagram_official_enabled: bool = False
+    instagram_scrape_fallback_enabled: bool = True
+    # Public web origin, for connect links and the data-deletion status URL.
+    web_base_url: str = "http://localhost:3000"
+
     # YouTube collector (Phase 4). Uses a server-side YouTube Data API v3 key
     # for public channel and video statistics; no creator OAuth in v1.
     youtube_api_key: str = ""

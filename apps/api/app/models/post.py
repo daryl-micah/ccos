@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, Text
+from sqlalchemy import DateTime, ForeignKey, Index, String, Text, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -24,6 +24,15 @@ class Post(Base, UUIDMixin, OrgScopedMixin, TimestampMixin, SoftDeleteMixin):
     """
 
     __tablename__ = "posts"
+    __table_args__ = (
+        Index(
+            "uq_posts_org_ig_media_id",
+            "org_id",
+            "ig_media_id",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+    )
 
     campaign_influencer_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -41,6 +50,9 @@ class Post(Base, UUIDMixin, OrgScopedMixin, TimestampMixin, SoftDeleteMixin):
     platform: Mapped[str] = mapped_column(String(32), nullable=False, default=Platform.INSTAGRAM)
     posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Instagram Graph media id, set once matched by the official API sync;
+    # dedupes stories, which have no stable public URL.
+    ig_media_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     campaign_influencer: Mapped["CampaignInfluencer"] = relationship(  # noqa: F821
         back_populates="posts"

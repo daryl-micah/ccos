@@ -10,6 +10,7 @@ const isPublicRoute = createRouteMatcher([
   // apps/api/app/api/routes/public_reports.py).
   "/r/(.*)",
   "/api/v1/public/reports/(.*)",
+  "/connect/instagram/(.*)",
 ]);
 
 // The marketing landing page. Public, but signed-in users are sent straight

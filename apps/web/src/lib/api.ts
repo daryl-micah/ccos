@@ -13,6 +13,8 @@ import type {
   Deliverable,
   GroupRanking,
   Influencer,
+  InstagramConnectLink,
+  InstagramConnection,
   InstagramStatus,
   InstagramSyncResult,
   Metric,
@@ -227,6 +229,18 @@ export const api = {
   },
   instagram: {
     status: () => request<InstagramStatus>("/instagram/status"),
+    connections: (influencerId: string) =>
+      request<InstagramConnection[]>(
+        `/instagram/connections${qs({ influencer_id: influencerId })}`,
+      ),
+    /** Single-use, 7-day link the creator opens to authorize their account. */
+    createConnectLink: (influencerId: string) =>
+      request<InstagramConnectLink>("/instagram/connect-links", {
+        method: "POST",
+        body: JSON.stringify({ influencer_id: influencerId }),
+      }),
+    disconnect: (id: string) =>
+      request<void>(`/instagram/connections/${id}`, { method: "DELETE" }),
   },
   youtube: {
     status: () => request<YouTubeStatus>("/youtube/status"),
