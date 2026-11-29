@@ -7,6 +7,7 @@ from app.models.deliverable import Deliverable
 from app.models.influencer import Influencer
 from app.models.insight import Insight
 from app.models.metric import Metric
+from app.models.payment import Payment
 from app.models.post import Post
 
 __all__ = [
@@ -19,5 +20,6 @@ __all__ = [
     "Influencer",
     "Insight",
     "Metric",
+    "Payment",
     "Post",
 ]

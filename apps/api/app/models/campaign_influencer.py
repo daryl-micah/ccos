@@ -65,3 +65,7 @@ class CampaignInfluencer(Base, UUIDMixin, OrgScopedMixin, TimestampMixin, SoftDe
         back_populates="campaign_influencer",
         cascade="all, delete-orphan",
     )
+    payments: Mapped[list["Payment"]] = relationship(  # noqa: F821
+        back_populates="campaign_influencer",
+        cascade="all, delete-orphan",
+    )

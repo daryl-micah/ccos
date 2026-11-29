@@ -43,3 +43,28 @@ class MetricSource(StrEnum):
     APPSFLYER = "appsflyer"
     BRANCH = "branch"
     CALCULATED = "calculated"
+
+
+class PaymentStatus(StrEnum):
+    PENDING = "pending"
+    PAID = "paid"
+    CANCELLED = "cancelled"
+
+
+class PaymentMode(StrEnum):
+    BANK_TRANSFER = "bank_transfer"
+    UPI = "upi"
+    CHEQUE = "cheque"
+    CASH = "cash"
+    OTHER = "other"
+
+
+class PaymentKind(StrEnum):
+    CASH = "cash"
+    BARTER = "barter"
+
+
+class PanStatus(StrEnum):
+    MISSING = "missing"
+    PROVIDED = "provided"
+    VERIFIED = "verified"

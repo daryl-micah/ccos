@@ -1,3 +1,4 @@
+from decimal import Decimal
 from functools import lru_cache
 
 from pydantic import Field, field_validator
@@ -48,6 +49,18 @@ class Settings(BaseSettings):
     # know the instance's frontend-api/custom domain.
     clerk_secret_key: str = ""
     clerk_jwks_url: str = "https://api.clerk.com/v1/jwks"
+
+    # TDS suggestion rules (services/tds.py). Product-owner brief, NOT verified
+    # law — a CA must confirm sections, rates and thresholds before relying on
+    # them. Thresholds are per payee, per FY, per section (cumulative).
+    tds_194j_rate: Decimal = Decimal("0.10")  # cash fees (professional services)
+    tds_194j_threshold: Decimal = Decimal("50000")
+    tds_194r_rate: Decimal = Decimal("0.10")  # barter (benefit / perquisite)
+    tds_194r_threshold: Decimal = Decimal("20000")
+    tds_no_pan_rate: Decimal = Decimal("0.20")  # Sec 206AA: higher of this vs section rate
+    # True: the FY threshold still applies to payees without a PAN; False:
+    # deduct at the no-PAN rate from the first rupee.
+    tds_no_pan_floor_applies: bool = True
 
     # Comma-separated string in env (CORS_ORIGINS); use ``cors_origins`` for the list.
     cors_origins_raw: str = Field(default="http://localhost:3000", validation_alias="CORS_ORIGINS")
