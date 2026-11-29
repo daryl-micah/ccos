@@ -26,6 +26,7 @@ class _CiStats:
     revenue: float = 0.0
     views: float = 0.0
     engagement_rate: float | None = None
+    engagement_rate_reach: float | None = None
     campaign_id: str = ""
     influencer_id: str = ""
 
@@ -101,6 +102,7 @@ async def _ci_stats(
             revenue=sum(float(m.metric_value) for m in names.get("revenue", [])),
             views=sum(float(m.metric_value) for m in names.get("views", [])),
             engagement_rate=resolved_rate(names.get("engagement_rate", [])),
+            engagement_rate_reach=resolved_rate(names.get("engagement_rate_reach", [])),
             campaign_id=str(ci.campaign_id),
             influencer_id=str(ci.influencer_id),
         )
@@ -116,10 +118,11 @@ class _Agg:
     campaigns: set = field(default_factory=set)
     influencers: set = field(default_factory=set)
     rates: list = field(default_factory=list)
+    reach_rates: list = field(default_factory=list)
 
 
-async def creator_rankings(db: AsyncSession, org_id: str, owner: str | None = None) -> list[dict]:
-    cis, influencers, _campaigns, stats = await _ci_stats(db, org_id, owner)
+def _by_creator(cis, stats: dict[str, _CiStats]) -> dict[str, _Agg]:
+    """Roll campaign-influencer stats up per creator (rankings + scorecard)."""
     agg: dict[str, _Agg] = defaultdict(_Agg)
     for ci in cis:
         s = stats[str(ci.id)]
@@ -130,25 +133,33 @@ async def creator_rankings(db: AsyncSession, org_id: str, owner: str | None = No
         a.campaigns.add(s.campaign_id)
         if s.engagement_rate is not None:
             a.rates.append(s.engagement_rate)
+        if s.engagement_rate_reach is not None:
+            a.reach_rates.append(s.engagement_rate_reach)
+    return agg
 
-    rows = []
-    for inf_id, a in agg.items():
-        inf = influencers.get(inf_id)
-        rows.append(
-            {
-                "influencer_id": inf_id,
-                "name": inf.name if inf else "Unknown",
-                "city": inf.city if inf else None,
-                "category": inf.category if inf else None,
-                "campaigns": len(a.campaigns),
-                "spend": round(a.spend, 2),
-                "revenue": round(a.revenue, 2),
-                "roas": _roas(a.spend, a.revenue),
-                "cpv": _cpv(a.spend, a.views),
-                "avg_engagement_rate": _avg(a.rates),
-                "repeat_candidate": len(a.campaigns) > 1 and (_roas(a.spend, a.revenue) or 0) >= 1,
-            }
-        )
+
+def _creator_row(inf_id: str, inf: Influencer | None, a: _Agg) -> dict:
+    return {
+        "influencer_id": inf_id,
+        "name": inf.name if inf else "Unknown",
+        "city": inf.city if inf else None,
+        "category": inf.category if inf else None,
+        "campaigns": len(a.campaigns),
+        "spend": round(a.spend, 2),
+        "revenue": round(a.revenue, 2),
+        "roas": _roas(a.spend, a.revenue),
+        "cpv": _cpv(a.spend, a.views),
+        "avg_engagement_rate": _avg(a.rates),
+        "repeat_candidate": len(a.campaigns) > 1 and (_roas(a.spend, a.revenue) or 0) >= 1,
+    }
+
+
+async def creator_rankings(db: AsyncSession, org_id: str, owner: str | None = None) -> list[dict]:
+    cis, influencers, _campaigns, stats = await _ci_stats(db, org_id, owner)
+    rows = [
+        _creator_row(inf_id, influencers.get(inf_id), a)
+        for inf_id, a in _by_creator(cis, stats).items()
+    ]
     rows.sort(key=lambda r: (r["roas"] is not None, r["roas"] or 0), reverse=True)
     return rows
 
