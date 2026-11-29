@@ -84,10 +84,20 @@ def _xlsx(wb: Workbook, filename: str) -> tuple[io.BytesIO, str]:
     return buf, filename
 
 
-async def build_campaign_report(
+@dataclass
+class CampaignData:
+    campaign: Campaign
+    cis: list[CampaignInfluencer]
+    influencers: dict[uuid.UUID, Influencer]
+    deliverables: list[Deliverable]
+    posts: list[Post]
+    metrics: list[Metric]
+
+
+async def load_campaign_data(
     db: AsyncSession, campaign_id: uuid.UUID, org_id: str
-) -> tuple[io.BytesIO, str] | None:
-    """Return (xlsx bytes, filename) for the campaign, or None if not found."""
+) -> CampaignData | None:
+    """One campaign and its live children, all scoped to ``org_id``."""
     campaign = await db.scalar(
         select(Campaign).where(
             Campaign.id == campaign_id,
@@ -147,6 +157,18 @@ async def build_campaign_report(
             )
         )
     )
+    return CampaignData(campaign, cis, influencers, deliverables, posts, metrics)
+
+
+async def build_campaign_report(
+    db: AsyncSession, campaign_id: uuid.UUID, org_id: str
+) -> tuple[io.BytesIO, str] | None:
+    """Return (xlsx bytes, filename) for the campaign, or None if not found."""
+    data = await load_campaign_data(db, campaign_id, org_id)
+    if data is None:
+        return None
+    campaign, cis, influencers = data.campaign, data.cis, data.influencers
+    deliverables, posts, metrics = data.deliverables, data.posts, data.metrics
 
     # Index helpers.
     deliv_by_ci: dict[uuid.UUID, list[Deliverable]] = defaultdict(list)
@@ -347,59 +369,12 @@ async def _repeat_influencers(db: AsyncSession, inf_ids: list[uuid.UUID], org_id
 
 
 async def _load_bundle(db: AsyncSession, campaign_id: uuid.UUID, org_id: str) -> _Bundle | None:
-    campaign = await db.scalar(
-        select(Campaign).where(
-            Campaign.id == campaign_id,
-            Campaign.org_id == org_id,
-            Campaign.deleted_at.is_(None),
-        )
-    )
-    if campaign is None:
+    data = await load_campaign_data(db, campaign_id, org_id)
+    if data is None:
         return None
-
-    cis = list(
-        await db.scalars(
-            select(CampaignInfluencer).where(
-                CampaignInfluencer.campaign_id == campaign_id,
-                CampaignInfluencer.org_id == org_id,
-                CampaignInfluencer.deleted_at.is_(None),
-            )
-        )
-    )
-    ci_ids = [ci.id for ci in cis]
+    campaign, cis, influencers = data.campaign, data.cis, data.influencers
+    deliverables, posts, metrics = data.deliverables, data.posts, data.metrics
     inf_ids = [ci.influencer_id for ci in cis]
-
-    influencers = {
-        i.id: i
-        for i in await db.scalars(
-            select(Influencer).where(
-                Influencer.id.in_(inf_ids or [uuid.uuid4()]),
-                Influencer.org_id == org_id,
-                Influencer.deleted_at.is_(None),
-            )
-        )
-    }
-    deliverables = await db.scalars(
-        select(Deliverable).where(
-            Deliverable.campaign_influencer_id.in_(ci_ids or [uuid.uuid4()]),
-            Deliverable.org_id == org_id,
-            Deliverable.deleted_at.is_(None),
-        )
-    )
-    posts = await db.scalars(
-        select(Post).where(
-            Post.campaign_influencer_id.in_(ci_ids or [uuid.uuid4()]),
-            Post.org_id == org_id,
-            Post.deleted_at.is_(None),
-        )
-    )
-    metrics = await db.scalars(
-        select(Metric).where(
-            Metric.campaign_influencer_id.in_(ci_ids or [uuid.uuid4()]),
-            Metric.org_id == org_id,
-            Metric.deleted_at.is_(None),
-        )
-    )
 
     deliv_by_ci: dict[uuid.UUID, list] = defaultdict(list)
     for d in deliverables:
