@@ -208,6 +208,11 @@ def _authenticated_client():
     """
     from instagrapi import Client
 
+    from app.core.config import settings
+
+    if not settings.instagram_scrape_fallback_enabled:
+        raise NotConnectedError("Instagram scraping is disabled; connect the official API.")
+
     username = _connected_username()
     if username:
         client = Client()

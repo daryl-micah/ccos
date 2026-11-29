@@ -9,13 +9,23 @@ import asyncio
 import sys
 
 from app.services.beta_applications import approve, list_pending
-from app.tasks import collect_all_instagram, collect_all_youtube, recompute_all_metrics
+from app.tasks import (
+    capture_instagram_stories,
+    collect_all_instagram,
+    collect_all_youtube,
+    recompute_all_metrics,
+    refresh_instagram_tokens,
+    sync_instagram_api,
+)
 
 JOBS = {
     "snapshot": lambda: collect_all_instagram(),
     "youtube-snapshot": lambda: collect_all_youtube(),
     "recompute-metrics": lambda: recompute_all_metrics(),
     "list-pending": lambda: list_pending(),
+    "instagram-api-sync": lambda: sync_instagram_api(),
+    "refresh-instagram-tokens": lambda: refresh_instagram_tokens(),
+    "capture-stories": lambda: capture_instagram_stories(),
 }
 
 # Commands that take a positional argument (e.g. `approve <clerk_user_id>`).
