@@ -1,7 +1,8 @@
 import uuid
+from typing import Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,13 +13,7 @@ from app.crud import CRUD
 from app.models import Influencer
 from app.schemas.influencer import InfluencerCreate, InfluencerOut
 from app.services.imports import parse_influencer_links, parse_influencer_rows
-from app.services.reports import (
-    build_campaign_creators_report,
-    build_campaign_poa_report,
-    build_campaign_posts_report,
-    build_campaign_report,
-    build_tracker_report,
-)
+from app.services.reports import build_campaign_report, rows_for, table_csv, table_xlsx
 
 router = APIRouter(tags=["reports"])
 
@@ -41,12 +36,24 @@ def _validate_rows(rows: list[dict]) -> list[InfluencerCreate]:
     return out
 
 
-def _xlsx_response(buf, filename: str) -> StreamingResponse:
+def _download(buf, filename: str, media_type: str = XLSX_MEDIA_TYPE) -> StreamingResponse:
     return StreamingResponse(
         buf,
-        media_type=XLSX_MEDIA_TYPE,
+        media_type=media_type,
         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
     )
+
+
+ExportFormat = Literal["xlsx", "csv"]
+
+
+async def _table_response(db, kind: str, tenant: Tenant, target_id, fmt: ExportFormat):
+    table = await rows_for(db, kind, tenant.org_id, target_id)
+    if table is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Campaign not found")
+    if fmt == "csv":
+        return _download(*table_csv(table), media_type="text/csv; charset=utf-8")
+    return _download(*table_xlsx(table))
 
 
 @router.get("/export/campaigns/{campaign_id}")
@@ -59,53 +66,50 @@ async def export_campaign(
     result = await build_campaign_report(db, campaign_id, tenant.org_id)
     if result is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Campaign not found")
-    return _xlsx_response(*result)
+    return _download(*result)
 
 
 @router.get("/export/campaigns/{campaign_id}/poa")
 async def export_campaign_poa(
     campaign_id: uuid.UUID,
+    format: ExportFormat = Query("xlsx"),
     db: AsyncSession = Depends(get_db),
     tenant: Tenant = Depends(get_tenant),
 ):
     """Single 'POA - Supply' sheet (one row per live post, master-tracker layout)."""
-    result = await build_campaign_poa_report(db, campaign_id, tenant.org_id)
-    if result is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Campaign not found")
-    return _xlsx_response(*result)
+    return await _table_response(db, "poa", tenant, campaign_id, format)
 
 
 @router.get("/export/campaigns/{campaign_id}/creators")
 async def export_campaign_creators(
     campaign_id: uuid.UUID,
+    format: ExportFormat = Query("xlsx"),
     db: AsyncSession = Depends(get_db),
     tenant: Tenant = Depends(get_tenant),
 ):
     """Campaign-wise creators Excel (one row per creator + metrics)."""
-    result = await build_campaign_creators_report(db, campaign_id, tenant.org_id)
-    if result is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Campaign not found")
-    return _xlsx_response(*result)
+    return await _table_response(db, "creators", tenant, campaign_id, format)
 
 
 @router.get("/export/campaigns/{campaign_id}/posts")
 async def export_campaign_posts(
     campaign_id: uuid.UUID,
+    format: ExportFormat = Query("xlsx"),
     db: AsyncSession = Depends(get_db),
     tenant: Tenant = Depends(get_tenant),
 ):
     """Campaign-wise posts Excel (one row per live post + metrics)."""
-    result = await build_campaign_posts_report(db, campaign_id, tenant.org_id)
-    if result is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Campaign not found")
-    return _xlsx_response(*result)
+    return await _table_response(db, "posts", tenant, campaign_id, format)
 
 
 @router.get("/export/tracker")
-async def export_tracker(db: AsyncSession = Depends(get_db), tenant: Tenant = Depends(get_tenant)):
-    """Overall campaigns tracker Excel (all campaigns, aggregated)."""
-    buf, filename = await build_tracker_report(db, tenant.org_id)
-    return _xlsx_response(buf, filename)
+async def export_tracker(
+    format: ExportFormat = Query("xlsx"),
+    db: AsyncSession = Depends(get_db),
+    tenant: Tenant = Depends(get_tenant),
+):
+    """Overall campaigns tracker Excel or CSV (all campaigns, aggregated)."""
+    return await _table_response(db, "tracker", tenant, None, format)
 
 
 class ImportResult(BaseModel):

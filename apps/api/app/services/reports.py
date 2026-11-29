@@ -5,9 +5,11 @@ already use, so adopting CCOS doesn't force abandoning their spreadsheet
 workflow (see PRODUCT.md "Reports").
 """
 
+import csv
 import io
 import uuid
 from collections import defaultdict
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -454,20 +456,28 @@ def _metric_columns(metric_lists, exclude: set[str] | None = None) -> list[str]:
     return [m for m in KEY_METRICS if m not in exclude] + extra
 
 
-async def build_campaign_creators_report(
-    db: AsyncSession, campaign_id: uuid.UUID, org_id: str
-) -> tuple[io.BytesIO, str] | None:
+@dataclass
+class Table:
+    """One flat export tab. xlsx, CSV and Google Sheets all render this."""
+
+    tab: str  # sheet/tab title; fixed per kind so a Sheets re-sync overwrites the same tab
+    name: str  # human label, e.g. "Summer Launch - Creators"
+    stem: str  # download filename without extension
+    headers: list[str]
+    rows: list[list]
+
+
+async def creators_table(
+    db: AsyncSession, org_id: str, campaign_id: uuid.UUID | None
+) -> Table | None:
     """Campaign-wise creator sheet: one row per creator with aggregated metrics."""
     b = await _load_bundle(db, campaign_id, org_id)
     if b is None:
         return None
 
     metric_cols = _metric_columns(b.metrics_by_ci.values())
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Creators"
-    _write_header(
-        ws,
+    rows: list[list] = []
+    headers = (
         [
             "Creator",
             "Instagram",
@@ -483,7 +493,7 @@ async def build_campaign_creators_report(
             "Followers",
         ]
         + [m.replace("_", " ").title() for m in metric_cols]
-        + ["Remarks"],
+        + ["Remarks"]
     )
 
     for ci in b.cis:
@@ -508,15 +518,13 @@ async def build_campaign_creators_report(
         ]
         row += [_aggregate(by_name[m], m) if m in by_name else "" for m in metric_cols]
         row.append(ci.remarks or "")
-        ws.append(row)
+        rows.append(row)
 
-    _autosize(ws)
-    return _xlsx(wb, f"{_slug(b.campaign.name)}_creators.xlsx")
+    slug = _slug(b.campaign.name)
+    return Table("Creators", f"{b.campaign.name} - Creators", f"{slug}_creators", headers, rows)
 
 
-async def build_campaign_posts_report(
-    db: AsyncSession, campaign_id: uuid.UUID, org_id: str
-) -> tuple[io.BytesIO, str] | None:
+async def posts_table(db: AsyncSession, org_id: str, campaign_id: uuid.UUID | None) -> Table | None:
     """Campaign-wise posts sheet: one row per live post with its metrics."""
     b = await _load_bundle(db, campaign_id, org_id)
     if b is None:
@@ -526,14 +534,10 @@ async def build_campaign_posts_report(
     deliv_by_id = {d.id: d for ds in b.deliv_by_ci.values() for d in ds}
     ci_by_id = {ci.id: ci for ci in b.cis}
 
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Posts"
-    _write_header(
-        ws,
-        ["Posted at", "Creator", "Instagram", "Platform", "Live link", "Deliverable"]
-        + [m.replace("_", " ").title() for m in metric_cols],
-    )
+    headers = ["Posted at", "Creator", "Instagram", "Platform", "Live link", "Deliverable"] + [
+        m.replace("_", " ").title() for m in metric_cols
+    ]
+    rows: list[list] = []
     for ci_id, items in b.posts_by_ci.items():
         ci = ci_by_id.get(ci_id)
         inf = b.influencers.get(ci.influencer_id) if ci else None
@@ -542,7 +546,7 @@ async def build_campaign_posts_report(
             for m in b.metrics_by_post.get(p.id, []):
                 latest[m.metric_name] = float(m.metric_value)
             deliv = deliv_by_id.get(p.deliverable_id) if p.deliverable_id else None
-            ws.append(
+            rows.append(
                 [
                     str(p.posted_at) if p.posted_at else "",
                     inf.name if inf else "Unknown",
@@ -554,8 +558,8 @@ async def build_campaign_posts_report(
                 + [latest.get(m, "") for m in metric_cols]
             )
 
-    _autosize(ws)
-    return _xlsx(wb, f"{_slug(b.campaign.name)}_posts.xlsx")
+    slug = _slug(b.campaign.name)
+    return Table("Posts", f"{b.campaign.name} - Posts", f"{slug}_posts", headers, rows)
 
 
 # Single-sheet "POA - Supply" export — mirrors the marketing team's master
@@ -586,9 +590,7 @@ POA_HEADERS = [
 ]
 
 
-async def build_campaign_poa_report(
-    db: AsyncSession, campaign_id: uuid.UUID, org_id: str
-) -> tuple[io.BytesIO, str] | None:
+async def poa_table(db: AsyncSession, org_id: str, campaign_id: uuid.UUID | None) -> Table | None:
     """Single 'POA - Supply' sheet: one row per live post (master-tracker layout)."""
     b = await _load_bundle(db, campaign_id, org_id)
     if b is None:
@@ -596,10 +598,7 @@ async def build_campaign_poa_report(
 
     deliv_by_id = {d.id: d for ds in b.deliv_by_ci.values() for d in ds}
 
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "POA - Supply"
-    _write_header(ws, POA_HEADERS)
+    rows: list[list] = []
 
     for ci in b.cis:
         inf = b.influencers.get(ci.influencer_id)
@@ -619,7 +618,7 @@ async def build_campaign_poa_report(
         posts = b.posts_by_ci.get(ci.id, [])
         if not posts:
             # No live post yet — emit a WIP placeholder row.
-            ws.append(
+            rows.append(
                 [
                     "",
                     "Instagram",
@@ -653,7 +652,7 @@ async def build_campaign_poa_report(
             deliv = deliv_by_id.get(p.deliverable_id) if p.deliverable_id else None
             content_type = (deliv.type if deliv else None) or category
             cpv = round(cost / views, 4) if cost is not None and views else ""
-            ws.append(
+            rows.append(
                 [
                     str(p.posted_at.date()) if p.posted_at else "",
                     p.platform or "Instagram",
@@ -678,11 +677,13 @@ async def build_campaign_poa_report(
                 ]
             )
 
-    _autosize(ws)
-    return _xlsx(wb, f"{_slug(b.campaign.name)}_poa.xlsx")
+    slug = _slug(b.campaign.name)
+    return Table("POA - Supply", f"{b.campaign.name} - POA", f"{slug}_poa", POA_HEADERS, rows)
 
 
-async def build_tracker_report(db: AsyncSession, org_id: str) -> tuple[io.BytesIO, str]:
+async def tracker_table(
+    db: AsyncSession, org_id: str, _target_id: uuid.UUID | None = None
+) -> Table:
     """Overall campaigns tracker: one row per campaign with aggregated funnel."""
     campaigns = list(
         await db.scalars(
@@ -740,15 +741,12 @@ async def build_tracker_report(db: AsyncSession, org_id: str) -> tuple[io.BytesI
     )
     metric_cols = KEY_METRICS + extra
 
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Tracker"
-    _write_header(
-        ws,
+    headers = (
         ["Campaign", "Brand", "Status", "Budget", "Start", "End", "Creators", "Posts", "Spend"]
         + [m.replace("_", " ").title() for m in metric_cols]
-        + ["Revenue", "ROAS"],
+        + ["Revenue", "ROAS"]
     )
+    rows: list[list] = []
     for c in campaigns:
         camp_cis = cis_by_campaign.get(c.id, [])
         spend = sum(float(ci.cost) for ci in camp_cis if ci.cost is not None)
@@ -768,7 +766,55 @@ async def build_tracker_report(db: AsyncSession, org_id: str) -> tuple[io.BytesI
         ]
         row += [_aggregate(by_name[m], m) if m in by_name else "" for m in metric_cols]
         row += [round(revenue, 2) if revenue else "", roas]
-        ws.append(row)
+        rows.append(row)
 
+    return Table("Tracker", "Campaigns tracker", "campaigns_tracker", headers, rows)
+
+
+# --- Row layer: kind -> Table, rendered as xlsx / CSV / Google Sheets ------------
+
+# kind -> async (db, org_id, target_id) -> Table | None (None = target not found in org).
+# Add a kind here and it gets xlsx, CSV and Sheets push for free.
+TABLES: dict[str, Callable[[AsyncSession, str, uuid.UUID | None], Awaitable[Table | None]]] = {
+    "creators": creators_table,
+    "posts": posts_table,
+    "poa": poa_table,
+    "tracker": tracker_table,
+}
+
+
+async def rows_for(
+    db: AsyncSession, kind: str, org_id: str, target_id: uuid.UUID | None = None
+) -> Table | None:
+    """The export ``kind`` as headers + rows, or None if the target isn't in the org."""
+    return await TABLES[kind](db, org_id, target_id)
+
+
+def table_xlsx(t: Table) -> tuple[io.BytesIO, str]:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = t.tab
+    _write_header(ws, t.headers)
+    for row in t.rows:
+        ws.append(row)
     _autosize(ws)
-    return _xlsx(wb, "campaigns_tracker.xlsx")
+    return _xlsx(wb, f"{t.stem}.xlsx")
+
+
+# Leading chars that make Excel/Sheets treat a text cell as a formula (CSV injection).
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_cell(value):
+    if isinstance(value, str) and value.startswith(_FORMULA_PREFIXES):
+        return "'" + value
+    return "" if value is None else value
+
+
+def table_csv(t: Table) -> tuple[io.BytesIO, str]:
+    """UTF-8 with BOM so Excel opens Hindi/emoji names correctly; formula cells escaped."""
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow([_csv_cell(h) for h in t.headers])
+    writer.writerows([_csv_cell(v) for v in row] for row in t.rows)
+    return io.BytesIO(("\ufeff" + out.getvalue()).encode("utf-8")), f"{t.stem}.csv"
