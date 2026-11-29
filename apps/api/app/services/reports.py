@@ -772,3 +772,65 @@ async def build_tracker_report(db: AsyncSession, org_id: str) -> tuple[io.BytesI
 
     _autosize(ws)
     return _xlsx(wb, "campaigns_tracker.xlsx")
+
+
+# --- Creator scorecard -------------------------------------------------------
+
+
+def scorecard_rows(sc: dict) -> list[tuple[str, list[str], list[list]]]:
+    """(tab title, headers, rows) per tab for a ``analytics.creator_scorecard`` dict."""
+    org = sc["org"]
+    summary = [
+        ["Creator", sc["name"]],
+        ["Rebook", sc["rebook"].replace("_", " ")],
+        *[["Reason", r] for r in sc["reasons"]],
+        ["Campaigns", sc["campaigns"]],
+        ["Spend", sc["spend"]],
+        ["Revenue", sc["revenue"]],
+        ["ROAS", sc["roas"]],
+        ["Org median ROAS", org["median_roas"]],
+        ["CPV", sc["cpv"]],
+        ["Views", sc["views"]],
+        ["Avg engagement rate (%)", sc["avg_engagement_rate"]],
+        ["Org median engagement rate (%)", org["median_engagement_rate"]],
+        ["Avg engagement rate, reach (%)", sc["avg_engagement_rate_reach"]],
+        ["On-time deliverables", sc["on_time_rate"]],
+        ["Posts delivered", sc["posts_delivered"]],
+        ["Posts committed", sc["posts_committed"]],
+        ["Last collaborated", str(sc["last_collaborated"] or "")],
+        ["Latest followers", sc["latest_followers"]],
+    ]
+    campaigns = [
+        [
+            c["name"],
+            c["status"],
+            str(c["start_date"] or ""),
+            str(c["end_date"] or ""),
+            c["spend"],
+            c["revenue"],
+            c["roas"],
+            c["views"],
+            c["engagement_rate"],
+        ]
+        for c in sc["per_campaign"]
+    ]
+    return [
+        ("Scorecard", ["Metric", "Value"], summary),
+        (
+            "Campaigns",
+            ["Campaign", "Status", "Start", "End", "Spend", "Revenue", "ROAS", "Views", "ER (%)"],
+            campaigns,
+        ),
+    ]
+
+
+def build_creator_scorecard_report(sc: dict) -> tuple[io.BytesIO, str]:
+    wb = Workbook()
+    wb.remove(wb.active)
+    for title, headers, rows in scorecard_rows(sc):
+        ws = wb.create_sheet(title)
+        _write_header(ws, headers)
+        for row in rows:
+            ws.append(["" if v is None else v for v in row])
+        _autosize(ws)
+    return _xlsx(wb, f"{_slug(sc['name'])}_scorecard.xlsx")

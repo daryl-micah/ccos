@@ -11,12 +11,14 @@ from app.core.database import get_db
 from app.crud import CRUD
 from app.models import Influencer
 from app.schemas.influencer import InfluencerCreate, InfluencerOut
+from app.services import analytics
 from app.services.imports import parse_influencer_links, parse_influencer_rows
 from app.services.reports import (
     build_campaign_creators_report,
     build_campaign_poa_report,
     build_campaign_posts_report,
     build_campaign_report,
+    build_creator_scorecard_report,
     build_tracker_report,
 )
 
@@ -106,6 +108,19 @@ async def export_tracker(db: AsyncSession = Depends(get_db), tenant: Tenant = De
     """Overall campaigns tracker Excel (all campaigns, aggregated)."""
     buf, filename = await build_tracker_report(db, tenant.org_id)
     return _xlsx_response(buf, filename)
+
+
+@router.get("/export/creators/{influencer_id}/scorecard")
+async def export_creator_scorecard(
+    influencer_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    tenant: Tenant = Depends(get_tenant),
+):
+    """Creator scorecard Excel (summary + rebook reasons, per-campaign rows)."""
+    card = await analytics.creator_scorecard(db, tenant.org_id, influencer_id)
+    if card is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Influencer not found")
+    return _xlsx_response(*build_creator_scorecard_report(card))
 
 
 class ImportResult(BaseModel):
