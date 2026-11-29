@@ -3,7 +3,7 @@
 import * as React from "react";
 import { use } from "react";
 import Link from "next/link";
-import { ArrowLeft, Download, Plus, Pencil, Trash2, ExternalLink, Upload } from "lucide-react";
+import { ArrowLeft, Plus, Pencil, Trash2, ExternalLink, Upload } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import type {
   Agency,
@@ -32,6 +32,7 @@ import { Modal } from "@/components/ui/modal";
 import { AddCreatorForm } from "@/components/campaigns/add-creator-form";
 import { EditCreatorForm } from "@/components/campaigns/edit-creator-form";
 import { RosterImportModal } from "@/components/campaigns/roster-import";
+import { ExportActions } from "@/components/campaigns/export-actions";
 
 export default function CampaignDetailPage({
   params,
@@ -275,11 +276,7 @@ export default function CampaignDetailPage({
         title={campaign.name}
         description={campaign.brand ?? undefined}
         action={
-          <a href={api.reports.exportCampaignPoaUrl(id)}>
-            <Button>
-              <Download /> Export
-            </Button>
-          </a>
+          <ExportActions kind="poa" targetId={id} variant="default" />
         }
       />
       <div className="space-y-6 p-8">
@@ -355,11 +352,7 @@ export default function CampaignDetailPage({
               >
                 <Upload /> Import roster
               </Button>
-              <a href={api.reports.exportCampaignCreatorsUrl(id)}>
-                <Button size="sm" variant="outline">
-                  <Download /> Export
-                </Button>
-              </a>
+              <ExportActions kind="creators" targetId={id} size="sm" />
             </div>
           </CardHeader>
           <CardContent>
@@ -458,11 +451,7 @@ export default function CampaignDetailPage({
         <Card>
           <CardHeader className="flex-row items-center justify-between">
             <CardTitle>All live posts & metrics</CardTitle>
-            <a href={api.reports.exportCampaignPostsUrl(id)}>
-              <Button size="sm" variant="outline">
-                <Download /> Export
-              </Button>
-            </a>
+            <ExportActions kind="posts" targetId={id} size="sm" />
           </CardHeader>
           <CardContent>
             {posts.length === 0 ? (

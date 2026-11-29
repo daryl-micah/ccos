@@ -3,13 +3,14 @@
 import * as React from "react";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Plus, Trash2, Pencil, Download, ArchiveRestore, Undo2 } from "lucide-react";
+import { Plus, Trash2, Pencil, ArchiveRestore, Undo2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import type { Campaign } from "@/lib/types";
 import { campaignStatusVariant, titleCase } from "@/lib/status";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { useOrgMembers } from "@/lib/use-org-members";
 import { useOwnerFilter } from "@/lib/use-owner-filter";
+import { ExportActions } from "@/components/campaigns/export-actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { DataTable } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
@@ -200,11 +201,7 @@ export default function CampaignsPage() {
             <Button variant="outline" onClick={toggleArchived}>
               <ArchiveRestore /> {showArchived ? "Hide archived" : "Archived"}
             </Button>
-            <a href={api.reports.exportTrackerUrl()}>
-              <Button variant="outline">
-                <Download /> Tracker
-              </Button>
-            </a>
+            <ExportActions kind="tracker" label="Tracker" />
             <Button onClick={() => setShowForm(true)}>
               <Plus /> New campaign
             </Button>

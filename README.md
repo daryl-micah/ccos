@@ -177,6 +177,14 @@ uv run python -m app.cli recompute-metrics   # recompute derived KPIs
 - **Backend** — copy `apps/api/.env.example` to `.env`. Set `GROQ_API_KEY` to
   enable the AI layer (it degrades gracefully without one). Instagram is
   connected at runtime via the Connect flow.
+- **Google Sheets push** (optional) — set `GOOGLE_CLIENT_ID`,
+  `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` and `GOOGLE_TOKEN_KEY`
+  (see `.env.example`). In Google Cloud: enable the Sheets API, create an
+  OAuth client (Web application) whose redirect URI is
+  `https://<web-host>/api/v1/integrations/google/callback` per environment,
+  and a consent screen with only the `drive.file` scope (plus `openid email`),
+  published to Production (Testing-mode refresh tokens expire in 7 days).
+  Without these, "Export to Sheet" is hidden and CSV/Excel downloads remain.
 - **Frontend** — `NEXT_PUBLIC_API_URL` points the web app at the API
   (defaults to the local backend).
 
