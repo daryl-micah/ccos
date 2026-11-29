@@ -28,8 +28,8 @@ export function Modal({
           <div className="flex items-center justify-between border-b px-6 py-4">
             <Dialog.Title className="font-semibold">{title}</Dialog.Title>
             <Dialog.Close asChild>
-              <Button variant="ghost" size="icon">
-                <X />
+              <Button variant="ghost" size="icon" aria-label="Close">
+                <X aria-hidden />
               </Button>
             </Dialog.Close>
           </div>

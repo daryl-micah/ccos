@@ -57,7 +57,13 @@ async function handler(
     duplex: "half",
   };
 
-  const upstreamResponse = await fetch(upstreamUrl, init);
+  let upstreamResponse: Response;
+  try {
+    upstreamResponse = await fetch(upstreamUrl, init);
+  } catch (error) {
+    console.error("API proxy: upstream fetch failed", error);
+    return NextResponse.json({ detail: "Upstream unavailable" }, { status: 502 });
+  }
 
   const responseHeaders = new Headers(upstreamResponse.headers);
   for (const name of STRIPPED_HEADERS) responseHeaders.delete(name);
