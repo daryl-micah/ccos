@@ -17,6 +17,7 @@ Rules encoded (decision 6 of the payments plan):
 """
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
@@ -48,6 +49,19 @@ def fy_bounds(fy: str) -> tuple[date, date]:
         raise ValueError(f"Invalid financial year {fy!r}; expected e.g. 2025-26")
     y = int(m.group(1))
     return date(y, 4, 1), date(y + 1, 3, 31)
+
+
+def priors(rows: Iterable[tuple[Decimal, Decimal]]) -> tuple[Decimal, Decimal]:
+    """(prior_paid, prior_untaxed) from earlier ``(amount, tds_amount)`` rows.
+
+    ``rows`` must be in payment order. Untaxed amounts before the last row
+    that had TDS deducted are treated as covered by that row's catch-up.
+    """
+    paid = untaxed = _ZERO
+    for amount, tds in rows:
+        paid += amount
+        untaxed = untaxed + amount if tds == 0 else _ZERO
+    return paid, untaxed
 
 
 @dataclass(frozen=True)

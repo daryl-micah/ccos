@@ -3,7 +3,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Tenant, get_tenant
 from app.core.database import get_db
-from app.services import analytics
+from app.schemas.payment import PendingPayouts
+from app.services import analytics, payments
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
@@ -47,3 +48,13 @@ async def campaigns(
     owner: str | None = OwnerParam,
 ) -> list[dict]:
     return await analytics.campaign_rankings(db, tenant.org_id, owner)
+
+
+@router.get("/pending-payouts", response_model=PendingPayouts)
+async def pending_payouts(
+    db: AsyncSession = Depends(get_db),
+    tenant: Tenant = Depends(get_tenant),
+    owner: str | None = OwnerParam,
+):
+    """Dashboard signal: amount still owed to creators, with overdue count."""
+    return await payments.pending_payouts(db, tenant.org_id, owner)

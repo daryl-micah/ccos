@@ -11,6 +11,7 @@ from app.api.routes import (
     insights,
     instagram,
     metrics,
+    payments,
     posts,
     reports,
     youtube,
@@ -29,6 +30,7 @@ api_router.include_router(deliverables.router)
 api_router.include_router(posts.router)
 api_router.include_router(insights.router)
 api_router.include_router(metrics.router)
+api_router.include_router(payments.router)
 api_router.include_router(reports.router)
 api_router.include_router(analytics.router)
 api_router.include_router(instagram.router)

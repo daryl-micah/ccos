@@ -1,17 +1,19 @@
 import uuid
+from datetime import date
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth import Tenant, get_tenant
+from app.core.auth import Tenant, get_tenant, require_admin
 from app.core.database import get_db
 from app.crud import CRUD
 from app.models import Influencer
 from app.schemas.influencer import InfluencerCreate, InfluencerOut
 from app.services.imports import parse_influencer_links, parse_influencer_rows
+from app.services.payments import build_payments_csv
 from app.services.reports import (
     build_campaign_creators_report,
     build_campaign_poa_report,
@@ -19,6 +21,7 @@ from app.services.reports import (
     build_campaign_report,
     build_tracker_report,
 )
+from app.services.tds import fy_of
 
 router = APIRouter(tags=["reports"])
 
@@ -45,6 +48,14 @@ def _xlsx_response(buf, filename: str) -> StreamingResponse:
     return StreamingResponse(
         buf,
         media_type=XLSX_MEDIA_TYPE,
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
+    )
+
+
+def _csv_response(data: bytes, filename: str) -> StreamingResponse:
+    return StreamingResponse(
+        iter([data]),
+        media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
     )
 
@@ -99,6 +110,20 @@ async def export_campaign_posts(
     if result is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Campaign not found")
     return _xlsx_response(*result)
+
+
+@router.get("/export/payments.csv")
+async def export_payments_csv(
+    fy: str | None = Query(None, description="e.g. 2025-26; default current FY"),
+    db: AsyncSession = Depends(get_db),
+    tenant: Tenant = Depends(require_admin),
+):
+    """Accountant CSV: one row per paid payment in the FY (admin only: PAN/GSTIN)."""
+    try:
+        data, filename = await build_payments_csv(db, tenant.org_id, fy or fy_of(date.today()))
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    return _csv_response(data, filename)
 
 
 @router.get("/export/tracker")

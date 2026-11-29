@@ -7,11 +7,18 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth import Tenant, get_tenant
+from app.core.auth import Tenant, get_tenant, require_admin
 from app.core.database import get_db
 from app.crud import CRUD
 from app.models import Influencer, Metric
-from app.schemas.influencer import InfluencerCreate, InfluencerOut, InfluencerUpdate
+from app.models.enums import PanStatus
+from app.schemas.influencer import (
+    InfluencerCreate,
+    InfluencerOut,
+    InfluencerTaxUpdate,
+    InfluencerUpdate,
+    pan_last4,
+)
 from app.schemas.instagram import InstagramPostOut, InstagramSyncResult
 from app.schemas.trends import TrendPoint
 from app.schemas.youtube import YouTubeSyncResult, YouTubeVideoOut
@@ -215,6 +222,42 @@ async def update_influencer(
     if obj is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Influencer not found")
     return await crud.update(db, obj, data)
+
+
+@router.patch("/{influencer_id}/tax", response_model=InfluencerOut)
+async def update_influencer_tax(
+    influencer_id: uuid.UUID,
+    data: InfluencerTaxUpdate,
+    db: AsyncSession = Depends(get_db),
+    tenant: Tenant = Depends(require_admin),
+):
+    """Set PAN (only last 4 kept), PAN verification, holder name and GSTIN."""
+    obj = await crud.get(db, influencer_id, org_id=tenant.org_id)
+    if obj is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Influencer not found")
+    fields = data.model_fields_set
+    if "pan" in fields:
+        raw = data.pan.get_secret_value().strip() if data.pan else ""
+        if not raw:
+            obj.pan_last4, obj.pan_status = None, PanStatus.MISSING
+        else:
+            try:
+                obj.pan_last4 = pan_last4(raw)
+            except ValueError as exc:
+                # Message never contains the input; ``from None`` keeps it out of tracebacks.
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
+            obj.pan_status = PanStatus.PROVIDED
+    if data.pan_verified is not None:
+        if not obj.pan_last4:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "No PAN on file to verify")
+        obj.pan_status = PanStatus.VERIFIED if data.pan_verified else PanStatus.PROVIDED
+    if "pan_holder_name" in fields:
+        obj.pan_holder_name = data.pan_holder_name
+    if "gstin" in fields:
+        obj.gstin = data.gstin
+    await db.flush()
+    await db.refresh(obj)
+    return obj
 
 
 @router.delete("/{influencer_id}", status_code=status.HTTP_204_NO_CONTENT)
