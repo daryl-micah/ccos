@@ -11,6 +11,7 @@ import { useOwnerFilter } from "@/lib/use-owner-filter";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { SpendChart, type SpendDatum } from "@/components/dashboard/spend-chart";
+import { PayoutsCard } from "@/components/dashboard/payouts-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
@@ -136,6 +137,8 @@ export default function DashboardPage() {
                 accent="navy"
               />
             </div>
+
+            <PayoutsCard owner={owner} />
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
               <Card className="lg:col-span-2">

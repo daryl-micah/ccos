@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 from typing import Literal
 from urllib.parse import quote
 
@@ -7,13 +8,14 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth import Tenant, get_tenant
+from app.core.auth import Tenant, get_tenant, require_admin
 from app.core.database import get_db
 from app.crud import CRUD
 from app.models import Influencer
 from app.schemas.influencer import InfluencerCreate, InfluencerOut
 from app.services import analytics
 from app.services.imports import parse_influencer_links, parse_influencer_rows
+from app.services.payments import build_payments_csv
 from app.services.reports import (
     build_campaign_report,
     build_creator_scorecard_report,
@@ -21,6 +23,7 @@ from app.services.reports import (
     table_csv,
     table_xlsx,
 )
+from app.services.tds import fy_of
 
 router = APIRouter(tags=["reports"])
 
@@ -61,6 +64,14 @@ async def _table_response(db, kind: str, tenant: Tenant, target_id, fmt: ExportF
     if fmt == "csv":
         return _download(*table_csv(table), media_type="text/csv; charset=utf-8")
     return _download(*table_xlsx(table))
+
+
+def _csv_response(data: bytes, filename: str) -> StreamingResponse:
+    return StreamingResponse(
+        iter([data]),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
+    )
 
 
 @router.get("/export/campaigns/{campaign_id}")
@@ -107,6 +118,20 @@ async def export_campaign_posts(
 ):
     """Campaign-wise posts Excel (one row per live post + metrics)."""
     return await _table_response(db, "posts", tenant, campaign_id, format)
+
+
+@router.get("/export/payments.csv")
+async def export_payments_csv(
+    fy: str | None = Query(None, description="e.g. 2025-26; default current FY"),
+    db: AsyncSession = Depends(get_db),
+    tenant: Tenant = Depends(require_admin),
+):
+    """Accountant CSV: one row per paid payment in the FY (admin only: PAN/GSTIN)."""
+    try:
+        data, filename = await build_payments_csv(db, tenant.org_id, fy or fy_of(date.today()))
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    return _csv_response(data, filename)
 
 
 @router.get("/export/tracker")

@@ -108,6 +108,7 @@ class CRUD[ModelT: Base]:
             Influencer,
             Insight,
             Metric,
+            Payment,
             Post,
         )
 
@@ -189,6 +190,16 @@ class CRUD[ModelT: Base]:
             for ins in insights:
                 ins.deleted_at = now
 
+            # Soft-delete payments (they drop out of FY totals; restore brings
+            # them back with the campaign).
+            payment_stmt = sa.select(Payment).where(
+                Payment.campaign_influencer_id == obj.id,
+                Payment.org_id == org_id,
+                Payment.deleted_at.is_(None),
+            )
+            for pay in (await db.execute(payment_stmt)).scalars().all():
+                pay.deleted_at = now
+
         elif isinstance(obj, Agency):
             # Nullify agency_id on all campaign influencers (analogous to SET NULL)
             ci_stmt = sa.select(CampaignInfluencer).where(
@@ -238,6 +249,7 @@ class CRUD[ModelT: Base]:
             Deliverable,
             Insight,
             Metric,
+            Payment,
             Post,
         )
 
@@ -266,7 +278,7 @@ class CRUD[ModelT: Base]:
                 .values(deleted_at=None)
             )
             if ci_ids:
-                for model in (Deliverable, Post, Metric, Insight):
+                for model in (Deliverable, Post, Metric, Insight, Payment):
                     await db.execute(
                         sa.update(model)
                         .where(

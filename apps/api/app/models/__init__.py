@@ -9,6 +9,7 @@ from app.models.influencer import Influencer
 from app.models.insight import Insight
 from app.models.instagram_connection import InstagramConnection
 from app.models.metric import Metric
+from app.models.payment import Payment
 from app.models.post import Post
 from app.models.share_link import ShareLink
 
@@ -24,6 +25,7 @@ __all__ = [
     "Insight",
     "InstagramConnection",
     "Metric",
+    "Payment",
     "Post",
     "ShareLink",
     "SheetExport",

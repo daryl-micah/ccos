@@ -8,6 +8,7 @@ from app.models.base import (
     TimestampMixin,
     UUIDMixin,
 )
+from app.models.enums import PanStatus
 
 
 class Influencer(Base, UUIDMixin, OrgScopedMixin, TimestampMixin, SoftDeleteMixin):
@@ -25,6 +26,15 @@ class Influencer(Base, UUIDMixin, OrgScopedMixin, TimestampMixin, SoftDeleteMixi
     email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(64), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    # Tax identity for payouts. Only the PAN's last 4 chars are kept (data
+    # minimization); the full PAN is validated on entry and discarded.
+    pan_last4: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    pan_status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=PanStatus.MISSING, server_default=PanStatus.MISSING
+    )
+    pan_holder_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    gstin: Mapped[str | None] = mapped_column(String(15), nullable=True)
 
     campaign_influencers: Mapped[list["CampaignInfluencer"]] = relationship(  # noqa: F821
         back_populates="influencer",

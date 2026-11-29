@@ -116,6 +116,94 @@ export interface Influencer extends Timestamped {
   email: string | null;
   phone: string | null;
   notes: string | null;
+  // Tax identity (read-only here; written via api.influencers.updateTax).
+  pan_last4: string | null;
+  pan_status: PanStatus;
+  pan_holder_name: string | null;
+  gstin: string | null;
+}
+
+export type PanStatus = "missing" | "provided" | "verified";
+
+/** Write-only: `pan` is the full PAN; the API keeps only its last 4 chars. */
+export interface InfluencerTaxUpdate {
+  pan?: string | null;
+  pan_verified?: boolean;
+  pan_holder_name?: string | null;
+  gstin?: string | null;
+}
+
+export type PaymentStatus = "pending" | "paid" | "cancelled";
+export type PaymentMode = "bank_transfer" | "upi" | "cheque" | "cash" | "other";
+export type PaymentKind = "cash" | "barter";
+
+// Money fields are decimal strings (exact to the paisa), never floats.
+export interface Payment extends Timestamped {
+  campaign_influencer_id: string;
+  influencer_id: string;
+  amount: string;
+  tds_amount: string;
+  tds_section: string | null;
+  status: PaymentStatus;
+  due_date: string | null;
+  paid_on: string | null;
+  mode: PaymentMode | null;
+  reference: string | null;
+  invoice_number: string | null;
+  kind: PaymentKind;
+  notes: string | null;
+}
+
+export type PaymentInput = Partial<
+  Omit<Payment, "id" | "created_at" | "updated_at" | "influencer_id">
+>;
+
+export interface TdsSuggestion {
+  section: string;
+  rate: string;
+  base: string;
+  amount: string;
+  reason: string;
+  fy: string;
+  caveat: string;
+}
+
+export interface CiPaymentStatus {
+  campaign_influencer_id: string;
+  influencer_id: string;
+  influencer_name: string;
+  ci_status: string;
+  agreed: string | null;
+  paid: string;
+  scheduled: string;
+  unplanned: string;
+  status: "no_fee" | "unpaid" | "partial" | "paid" | "overpaid";
+}
+
+export interface FySummaryRow {
+  influencer_id: string;
+  influencer_name: string;
+  pan_last4: string | null;
+  pan_status: PanStatus;
+  gstin: string | null;
+  fy: string;
+  gross: string;
+  tds: string;
+  net: string;
+  payments: number;
+}
+
+export interface PendingPayouts {
+  amount: string;
+  creators: number;
+  oldest_due_date: string | null;
+  overdue: number;
+}
+
+export interface PaymentSummary {
+  fy: string | null;
+  rows: FySummaryRow[];
+  pending: PendingPayouts;
 }
 
 export interface Agency extends Timestamped {

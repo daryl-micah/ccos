@@ -114,3 +114,18 @@ async def get_tenant(claims: dict[str, Any] = Depends(get_current_claims)) -> Te
         org_id=org_id,
         org_role=org.get("rol") or claims.get("org_role", ""),
     )
+
+
+# v2 session tokens carry the bare role ("admin") under o.rol; v1/templates
+# carry the prefixed "org:admin".
+ADMIN_ROLES = {"org:admin", "admin"}
+
+
+async def require_admin(tenant: Tenant = Depends(get_tenant)) -> Tenant:
+    """FastAPI dependency: like ``get_tenant`` but only for org admins.
+
+    Guards payment writes and tax-identity (PAN/GSTIN) routes.
+    """
+    if tenant.org_role not in ADMIN_ROLES:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Organization admin role required")
+    return tenant

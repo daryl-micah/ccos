@@ -51,3 +51,28 @@ class InstagramConnectionStatus(StrEnum):
     ACTIVE = "active"
     EXPIRED = "expired"  # token invalid/expired; needs a reconnect link
     REVOKED = "revoked"  # disconnected by the org or deauthorized by the creator
+
+
+class PaymentStatus(StrEnum):
+    PENDING = "pending"
+    PAID = "paid"
+    CANCELLED = "cancelled"
+
+
+class PaymentMode(StrEnum):
+    BANK_TRANSFER = "bank_transfer"
+    UPI = "upi"
+    CHEQUE = "cheque"
+    CASH = "cash"
+    OTHER = "other"
+
+
+class PaymentKind(StrEnum):
+    CASH = "cash"
+    BARTER = "barter"
+
+
+class PanStatus(StrEnum):
+    MISSING = "missing"
+    PROVIDED = "provided"
+    VERIFIED = "verified"

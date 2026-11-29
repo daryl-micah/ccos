@@ -14,6 +14,7 @@ Monorepo (`pnpm@11.1.1` workspaces). Two apps, no shared packages yet:
 - Browser calls go through the Next BFF `apps/web/src/app/api/v1/[...path]/route.ts`, which attaches the Clerk token and proxies to the API.
 - `core/clerk.py` is a small Clerk Backend API client (`set_public_metadata`, `is_org_member`).
 - Public routers (no `get_tenant`) mount on `app` in `main.py`: `beta_applications`, and `instagram_public` (connect-link resolve, OAuth callback, Meta deauthorize/data-deletion with `signed_request`). The web page `/connect/instagram/[token]` is public in `proxy.ts` and calls the API server-side, not via the BFF.
+- `Depends(require_admin)` (same file) allows only `org:admin` / `admin`. It guards payment writes and rows, TDS suggestions, the payments CSV, and `PATCH /influencers/{id}/tax`. Members read payment totals only.
 
 ## Quick start (local dev)
 
@@ -73,6 +74,8 @@ Heroku container registry via `.github/workflows/deploy.yml` (api + web). `Caddy
 - **Instagram tokens** live Fernet-encrypted in `instagram_connections.access_token_enc` (`INSTAGRAM_TOKEN_KEY`, comma-separated for rotation). Never log or return them.
 - **Two engagement rates** — `engagement_rate` (÷ followers) and `engagement_rate_reach` (÷ views); both include shares in the numerator.
 - **Derived metrics** (ER, CPV, CPM, CPA, ROAS) stored as `source=calculated`, upserted in place.
+- **Payments are a ledger, not Metric.** The rule: "what happened" (views, ER) goes in `Metric`; "who owes or paid whom, and when" goes in `payments` (one row per instalment). `CampaignInfluencer.cost` stays the agreed fee. Payment status and FY totals are derived at query time and never stored. The FY runs Apr-Mar and uses `paid_on`. A `paid` row can't be deleted: set it to `cancelled`. Money is `Decimal` end to end, and JSON carries it as strings.
+- **PAN: only the last 4 chars are stored** (`pan_last4`, `pan_status`). The full PAN is checked in the route and then thrown away. Never log it or echo it. TDS (`services/tds.py`) is only a suggestion: its rates and thresholds come from `Settings` (`TDS_*` env vars), they need a CA's sign-off, and a manual `tds_amount` always wins.
 
 ## Known bugs (re-verified; check before editing)
 
