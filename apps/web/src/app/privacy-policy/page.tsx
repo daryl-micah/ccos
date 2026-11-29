@@ -8,7 +8,7 @@ export default function PrivacyPolicyPage() {
   return (
     <div className="mx-auto max-w-3xl px-6 py-16">
       <h1 className="text-3xl font-semibold text-foreground">Privacy Policy</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Last updated: July 14, 2026</p>
+      <p className="mt-2 text-sm text-muted-foreground">Last updated: November 29, 2026</p>
 
       <div className="mt-8 space-y-8 text-foreground [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:mt-8 [&_h2]:mb-2 [&_p]:leading-relaxed [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:space-y-1">
         <p>
@@ -54,6 +54,24 @@ export default function PrivacyPolicyPage() {
             authentication (which may involve Google Sign-In) and infrastructure providers for
             hosting. These providers process data on our behalf and are bound by their own
             privacy and security practices.
+          </p>
+        </section>
+
+        <section id="data-deletion">
+          <h2>Instagram data</h2>
+          <p>
+            Creators can connect their Instagram Business or Creator account through
+            Instagram&apos;s official login. We then read their profile (username, follower and
+            media counts) and insights for their posts, reels and stories (reach, views, likes,
+            comments, saves, shares, replies, navigation). We cannot post, send messages or change
+            the account. Access tokens are stored encrypted.
+          </p>
+          <p>
+            We keep these insights while the account stays connected, as part of the campaign
+            history of the team that invited the creator. Removing CCOS under Instagram Settings,
+            Apps and websites stops all collection immediately. Requesting data deletion from
+            Instagram removes the connection and the Instagram insights we collected; Instagram
+            shows you a confirmation code you can quote to us.
           </p>
         </section>
 

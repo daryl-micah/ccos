@@ -6,6 +6,7 @@ const isPublicRoute = createRouteMatcher([
   "/sign-up(.*)",
   "/privacy-policy",
   "/terms-of-service",
+  "/connect/instagram/(.*)",
 ]);
 
 // The marketing landing page. Public, but signed-in users are sent straight

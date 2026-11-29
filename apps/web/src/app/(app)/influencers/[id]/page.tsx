@@ -49,17 +49,18 @@ export default function InfluencerDetailPage({
   React.useEffect(() => {
     (async () => {
       try {
-        const [inf, l, allCampaigns, ig, yt] = await Promise.all([
+        const [inf, l, allCampaigns, ig, igApi, yt] = await Promise.all([
           api.influencers.get(id),
           api.campaignInfluencers.list({ influencer_id: id, limit: 500 }),
           api.campaigns.list({ limit: 500 }),
           api.metrics.list({ influencer_id: id, source: "instagram", limit: 500 }),
+          api.metrics.list({ influencer_id: id, source: "instagram_api", limit: 500 }),
           api.metrics.list({ influencer_id: id, source: "youtube", limit: 500 }),
         ]);
         setInfluencer(inf);
         setLinks(l);
         setCampaigns(allCampaigns);
-        setIgMetrics(ig);
+        setIgMetrics([...ig, ...igApi]);
         setYtMetrics(yt);
       } catch (err) {
         setError(

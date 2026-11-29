@@ -129,9 +129,10 @@ export default function CreatorDetailPage({
       (m) => m.metric_name === name,
     );
     if (rows.length === 0) return null;
-    // Manual entries win; otherwise take the latest snapshot.
+    // Manual entries win, then verified API data; otherwise the latest snapshot.
     const manual = rows.filter((m) => m.source === "manual");
-    const pool = manual.length ? manual : rows;
+    const verified = rows.filter((m) => m.source === "instagram_api");
+    const pool = manual.length ? manual : verified.length ? verified : rows;
     return pool.reduce((a, b) => (a.captured_at > b.captured_at ? a : b))
       .metric_value;
   }
@@ -389,6 +390,13 @@ export default function CreatorDetailPage({
                       </TableCell>
                       <TableCell>
                         <Badge variant="secondary">{post.platform}</Badge>
+                        {metricsByPost
+                          .get(post.id)
+                          ?.some((m) => m.source === "instagram_api") ? (
+                          <Badge variant="success" className="ml-1">
+                            Verified
+                          </Badge>
+                        ) : null}
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-muted-foreground">
                         {post.posted_at ? formatDate(post.posted_at) : "—"}
