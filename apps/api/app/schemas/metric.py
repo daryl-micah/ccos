@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from app.models.enums import MetricSource
 from app.schemas.common import IDTimestamps
@@ -18,8 +18,15 @@ class MetricBase(BaseModel):
     captured_at: datetime | None = None
 
 
+def _not_verified(v: MetricSource | None) -> MetricSource | None:
+    # "Verified" means creator-authorized Graph data; users can't mint it.
+    if v == MetricSource.INSTAGRAM_API:
+        raise ValueError("instagram_api metrics come only from the official sync")
+    return v
+
+
 class MetricCreate(MetricBase):
-    pass
+    _check_source = field_validator("source")(_not_verified)
 
 
 class MetricUpdate(BaseModel):
@@ -27,6 +34,8 @@ class MetricUpdate(BaseModel):
     metric_value: Decimal | None = None
     source: MetricSource | None = None
     captured_at: datetime | None = None
+
+    _check_source = field_validator("source")(_not_verified)
 
 
 class MetricOut(MetricBase, IDTimestamps):
