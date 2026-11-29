@@ -36,19 +36,15 @@ async def influencer_trends(
 
     since = func.now() - timedelta(days=days)
     where = [
-            Metric.influencer_id == influencer_id,
-            Metric.org_id == tenant.org_id,
-            Metric.deleted_at.is_(None),
-            Metric.captured_at >= since,
+        Metric.influencer_id == influencer_id,
+        Metric.org_id == tenant.org_id,
+        Metric.deleted_at.is_(None),
+        Metric.captured_at >= since,
     ]
     if source:
         where.append(Metric.source == source)
 
-    rows = await db.scalars(
-        select(Metric)
-        .where(*where)
-        .order_by(Metric.captured_at)
-    )
+    rows = await db.scalars(select(Metric).where(*where).order_by(Metric.captured_at))
     series: dict[str, list[TrendPoint]] = defaultdict(list)
     for m in rows:
         series[m.metric_name].append(

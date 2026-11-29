@@ -53,9 +53,7 @@ def _write_header(ws: Worksheet, headers: list[str]) -> None:
 def _autosize(ws: Worksheet) -> None:
     for col in ws.columns:
         width = max((len(str(c.value)) for c in col if c.value is not None), default=10)
-        ws.column_dimensions[get_column_letter(col[0].column)].width = min(
-            width + 2, 60
-        )
+        ws.column_dimensions[get_column_letter(col[0].column)].width = min(width + 2, 60)
 
 
 # Derived per-unit metrics that must be averaged, never summed, across rows.
@@ -189,9 +187,7 @@ def _build_summary_sheet(wb, campaign, cis, influencers, deliv_by_ci, posts_by_c
     ws.append(["Objective", campaign.objective or ""])
     ws.append(["Status", campaign.status])
     ws.append(["Budget", _num(campaign.budget)])
-    ws.append(
-        ["Dates", f"{campaign.start_date or '—'} → {campaign.end_date or '—'}"]
-    )
+    ws.append(["Dates", f"{campaign.start_date or '—'} → {campaign.end_date or '—'}"])
     for row in ws.iter_rows(min_row=1, max_row=6, max_col=1):
         row[0].font = HEADER_FONT
     ws.append([])
@@ -226,9 +222,7 @@ def _build_summary_sheet(wb, campaign, cis, influencers, deliv_by_ci, posts_by_c
 
 def _build_deliverables_sheet(wb, cis, influencers, deliv_by_ci):
     ws = wb.create_sheet("Deliverables")
-    _write_header(
-        ws, ["Creator", "Type", "Quantity", "Due", "Posted", "Status", "Link"]
-    )
+    _write_header(ws, ["Creator", "Type", "Quantity", "Due", "Posted", "Status", "Link"])
     ci_by_id = {ci.id: ci for ci in cis}
     for ci_id, items in deliv_by_ci.items():
         inf = influencers.get(ci_by_id[ci_id].influencer_id) if ci_id in ci_by_id else None
@@ -285,9 +279,7 @@ def _build_posts_sheet(wb, cis, influencers, posts_by_ci, metrics_by_post):
 
 def _build_metrics_sheet(wb, cis, influencers, metrics, posts):
     ws = wb.create_sheet("Metrics")
-    _write_header(
-        ws, ["Creator", "Post URL", "Metric", "Value", "Source", "Captured at"]
-    )
+    _write_header(ws, ["Creator", "Post URL", "Metric", "Value", "Source", "Captured at"])
     ci_by_id = {ci.id: ci for ci in cis}
     post_url = {p.id: p.url for p in posts}
     for m in metrics:
@@ -323,9 +315,7 @@ class _Bundle:
     agencies: dict[uuid.UUID, Agency]  # agency_id -> Agency ("closed by")
 
 
-async def _latest_followers(
-    db: AsyncSession, inf_ids: list[uuid.UUID], org_id: str
-) -> dict:
+async def _latest_followers(db: AsyncSession, inf_ids: list[uuid.UUID], org_id: str) -> dict:
     rows = await db.scalars(
         select(Metric)
         .where(
@@ -342,9 +332,7 @@ async def _latest_followers(
     return out
 
 
-async def _repeat_influencers(
-    db: AsyncSession, inf_ids: list[uuid.UUID], org_id: str
-) -> set:
+async def _repeat_influencers(db: AsyncSession, inf_ids: list[uuid.UUID], org_id: str) -> set:
     rows = await db.scalars(
         select(CampaignInfluencer).where(
             CampaignInfluencer.influencer_id.in_(inf_ids or [uuid.uuid4()]),
@@ -358,9 +346,7 @@ async def _repeat_influencers(
     return {inf for inf, camps in campaigns_per_inf.items() if len(camps) > 1}
 
 
-async def _load_bundle(
-    db: AsyncSession, campaign_id: uuid.UUID, org_id: str
-) -> _Bundle | None:
+async def _load_bundle(db: AsyncSession, campaign_id: uuid.UUID, org_id: str) -> _Bundle | None:
     campaign = await db.scalar(
         select(Campaign).where(
             Campaign.id == campaign_id,
@@ -520,9 +506,7 @@ async def build_campaign_creators_report(
             len(b.posts_by_ci.get(ci.id, [])),
             b.followers.get(ci.influencer_id, ""),
         ]
-        row += [
-            _aggregate(by_name[m], m) if m in by_name else "" for m in metric_cols
-        ]
+        row += [_aggregate(by_name[m], m) if m in by_name else "" for m in metric_cols]
         row.append(ci.remarks or "")
         ws.append(row)
 
@@ -668,9 +652,7 @@ async def build_campaign_poa_report(
             views = latest.get("views")
             deliv = deliv_by_id.get(p.deliverable_id) if p.deliverable_id else None
             content_type = (deliv.type if deliv else None) or category
-            cpv = (
-                round(cost / views, 4) if cost is not None and views else ""
-            )
+            cpv = round(cost / views, 4) if cost is not None and views else ""
             ws.append(
                 [
                     str(p.posted_at.date()) if p.posted_at else "",
@@ -718,9 +700,7 @@ async def build_tracker_report(db: AsyncSession, org_id: str) -> tuple[io.BytesI
         )
     )
     posts = list(
-        await db.scalars(
-            select(Post).where(Post.org_id == org_id, Post.deleted_at.is_(None))
-        )
+        await db.scalars(select(Post).where(Post.org_id == org_id, Post.deleted_at.is_(None)))
     )
     metrics = list(
         await db.scalars(
@@ -743,9 +723,7 @@ async def build_tracker_report(db: AsyncSession, org_id: str) -> tuple[io.BytesI
             posts_by_campaign[cid] += 1
 
     # campaign_id -> {metric_name -> [values]}; post metrics roll up too.
-    by_campaign: dict[uuid.UUID, dict[str, list]] = defaultdict(
-        lambda: defaultdict(list)
-    )
+    by_campaign: dict[uuid.UUID, dict[str, list]] = defaultdict(lambda: defaultdict(list))
     for m in metrics:
         cid = ci_to_campaign.get(m.campaign_influencer_id)
         if cid:
@@ -788,9 +766,7 @@ async def build_tracker_report(db: AsyncSession, org_id: str) -> tuple[io.BytesI
             posts_by_campaign.get(c.id, 0),
             round(spend, 2),
         ]
-        row += [
-            _aggregate(by_name[m], m) if m in by_name else "" for m in metric_cols
-        ]
+        row += [_aggregate(by_name[m], m) if m in by_name else "" for m in metric_cols]
         row += [round(revenue, 2) if revenue else "", roas]
         ws.append(row)
 

@@ -47,9 +47,7 @@ SYSTEM_PROMPT = (
 
 async def generate_insights(db: AsyncSession, org_id: str) -> dict:
     if not settings.groq_api_key:
-        raise AINotConfiguredError(
-            "AI insights are not configured. Set GROQ_API_KEY to enable."
-        )
+        raise AINotConfiguredError("AI insights are not configured. Set GROQ_API_KEY to enable.")
 
     creators, cities, categories, campaigns = (
         await analytics.creator_rankings(db, org_id),

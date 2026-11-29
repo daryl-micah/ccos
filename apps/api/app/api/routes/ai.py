@@ -42,6 +42,4 @@ async def ai_generate_insights(
     except ai_insights.AINotConfiguredError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 - surface upstream failures clearly
-        raise HTTPException(
-            status.HTTP_502_BAD_GATEWAY, f"AI provider error: {exc}"
-        ) from exc
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"AI provider error: {exc}") from exc

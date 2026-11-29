@@ -5,9 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore"
-    )
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     env: str = "development"
     api_v1_prefix: str = "/api/v1"
@@ -22,7 +20,7 @@ class Settings(BaseSettings):
         # driver named explicitly.
         for scheme in ("postgres://", "postgresql://"):
             if v.startswith(scheme):
-                return "postgresql+asyncpg://" + v[len(scheme):]
+                return "postgresql+asyncpg://" + v[len(scheme) :]
         return v
 
     # Instagram (Phase 3). A single shared/server-side account authenticates all
@@ -52,9 +50,7 @@ class Settings(BaseSettings):
     clerk_jwks_url: str = "https://api.clerk.com/v1/jwks"
 
     # Comma-separated string in env (CORS_ORIGINS); use ``cors_origins`` for the list.
-    cors_origins_raw: str = Field(
-        default="http://localhost:3000", validation_alias="CORS_ORIGINS"
-    )
+    cors_origins_raw: str = Field(default="http://localhost:3000", validation_alias="CORS_ORIGINS")
 
     @property
     def cors_origins(self) -> list[str]:

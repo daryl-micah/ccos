@@ -71,9 +71,7 @@ async def _sync_instagram_post_metrics(
     await _mark_deliverable_posted(db, post)
 
     er = await metric_engine.recompute_post_engagement(db, post.id, org_id)
-    await metric_engine.recompute_for_ci_id(
-        db, post.campaign_influencer_id, org_id
-    )
+    await metric_engine.recompute_for_ci_id(db, post.campaign_influencer_id, org_id)
     er_followers = er.get("engagement_rate")
     er_reach = er.get("engagement_rate_reach")
 
@@ -108,9 +106,7 @@ async def _sync_youtube_post_metrics(
     await _mark_deliverable_posted(db, post)
 
     er = await metric_engine.recompute_post_engagement(db, post.id, org_id)
-    await metric_engine.recompute_for_ci_id(
-        db, post.campaign_influencer_id, org_id
-    )
+    await metric_engine.recompute_for_ci_id(db, post.campaign_influencer_id, org_id)
     er_subscribers = er.get("engagement_rate")
     er_reach = er.get("engagement_rate_reach")
 

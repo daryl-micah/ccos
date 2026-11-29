@@ -51,9 +51,7 @@ async def import_campaign_roster(
     campaign = await crud.get(db, campaign_id, org_id=tenant.org_id)
     if campaign is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Campaign not found")
-    if agency_id is not None and not await agency_crud.exists(
-        db, agency_id, org_id=tenant.org_id
-    ):
+    if agency_id is not None and not await agency_crud.exists(db, agency_id, org_id=tenant.org_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Agency not found")
 
     content = await file.read()
@@ -69,9 +67,7 @@ async def import_campaign_roster(
     except ValueError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 - surface parse failures to the client
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, f"Could not read file: {exc}"
-        ) from exc
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Could not read file: {exc}") from exc
 
     created = result["created_influencers"]
     return RosterImportResult(
@@ -111,9 +107,7 @@ async def list_archived_campaigns(
     limit: int = Query(100, le=500),
 ):
     """Soft-deleted campaigns, most recently archived first (for restore)."""
-    return await crud.list_archived(
-        db, org_id=tenant.org_id, skip=skip, limit=limit
-    )
+    return await crud.list_archived(db, org_id=tenant.org_id, skip=skip, limit=limit)
 
 
 @router.post("/{campaign_id}/restore", response_model=CampaignOut)

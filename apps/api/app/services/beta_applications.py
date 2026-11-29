@@ -63,9 +63,7 @@ async def approve(clerk_user_id: str) -> dict:
         async with session() as db:
             app = (
                 await db.execute(
-                    sa.select(BetaApplication).where(
-                        BetaApplication.clerk_user_id == clerk_user_id
-                    )
+                    sa.select(BetaApplication).where(BetaApplication.clerk_user_id == clerk_user_id)
                 )
             ).scalar_one_or_none()
             if app is None:

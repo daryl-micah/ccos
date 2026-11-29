@@ -125,9 +125,7 @@ async def list_campaign_influencers(
     )
 
 
-@router.post(
-    "", response_model=CampaignInfluencerOut, status_code=status.HTTP_201_CREATED
-)
+@router.post("", response_model=CampaignInfluencerOut, status_code=status.HTTP_201_CREATED)
 async def create_campaign_influencer(
     data: CampaignInfluencerCreate,
     db: AsyncSession = Depends(get_db),

@@ -52,13 +52,9 @@ def compute_derived(
     """Return derived metrics that have sufficient, non-zero inputs."""
     out: dict[str, float] = {}
 
-    if followers and (
-        avg_likes is not None or avg_comments is not None or avg_shares is not None
-    ):
+    if followers and (avg_likes is not None or avg_comments is not None or avg_shares is not None):
         out["engagement_rate"] = round(
-            ((avg_likes or 0) + (avg_comments or 0) + (avg_shares or 0))
-            / followers
-            * 100,
+            ((avg_likes or 0) + (avg_comments or 0) + (avg_shares or 0)) / followers * 100,
             4,
         )
     if cost is not None and views is not None and views > 0:
@@ -109,11 +105,7 @@ async def recompute_post_engagement(
     engagement = sum((latest(n) or 0) for n in POST_ENGAGEMENT_COMPONENTS)
 
     post = await db.get(Post, post_id)
-    ci = (
-        await db.get(CampaignInfluencer, post.campaign_influencer_id)
-        if post
-        else None
-    )
+    ci = await db.get(CampaignInfluencer, post.campaign_influencer_id) if post else None
     profile_denominator = (
         await _latest_post_profile_denominator(db, post, ci.influencer_id, org_id)
         if post and ci
@@ -129,9 +121,7 @@ async def recompute_post_engagement(
     result: dict[str, Metric] = {}
     for name, denom in denominators.items():
         existing = [m for m in rows if m.metric_name == name]
-        manual_override = next(
-            (m for m in existing if m.source == MetricSource.MANUAL), None
-        )
+        manual_override = next((m for m in existing if m.source == MetricSource.MANUAL), None)
         if manual_override is not None:
             # Manual entry always wins; clear any stale derived row beside it.
             for m in existing:
@@ -215,9 +205,7 @@ async def _latest_post_profile_denominator(
     )
 
 
-async def recompute_for_ci(
-    db: AsyncSession, ci: CampaignInfluencer, org_id: str
-) -> list[Metric]:
+async def recompute_for_ci(db: AsyncSession, ci: CampaignInfluencer, org_id: str) -> list[Metric]:
     """Recompute derived metrics for one campaign-influencer.
 
     Returns the calculated Metric rows that were created or updated

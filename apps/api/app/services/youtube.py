@@ -223,10 +223,9 @@ async def fetch_channel(
                 },
             )
             for item in playlist_data.get("items") or []:
-                video_id = (
-                    (item.get("contentDetails") or {}).get("videoId")
-                    or ((item.get("snippet") or {}).get("resourceId") or {}).get("videoId")
-                )
+                video_id = (item.get("contentDetails") or {}).get("videoId") or (
+                    (item.get("snippet") or {}).get("resourceId") or {}
+                ).get("videoId")
                 if video_id:
                     video_ids.append(video_id)
             next_token = playlist_data.get("nextPageToken")
@@ -349,9 +348,7 @@ async def store_post_metrics(
     db: AsyncSession, post: Post, stats: YouTubePostStats
 ) -> tuple[list[Metric], float | None]:
     ci = await db.get(CampaignInfluencer, post.campaign_influencer_id)
-    subscribers = (
-        await _latest_subscribers(db, ci.influencer_id, post.org_id) if ci else None
-    )
+    subscribers = await _latest_subscribers(db, ci.influencer_id, post.org_id) if ci else None
 
     values: dict[str, float] = {}
     if stats.likes is not None:

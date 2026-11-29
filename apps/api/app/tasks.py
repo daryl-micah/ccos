@@ -104,9 +104,7 @@ async def recompute_all_metrics() -> dict:
         async with session() as db:
             cis = list(
                 await db.scalars(
-                    select(CampaignInfluencer).where(
-                        CampaignInfluencer.deleted_at.is_(None)
-                    )
+                    select(CampaignInfluencer).where(CampaignInfluencer.deleted_at.is_(None))
                 )
             )
             for ci in cis:

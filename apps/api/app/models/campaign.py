@@ -21,9 +21,7 @@ class Campaign(Base, UUIDMixin, OrgScopedMixin, TimestampMixin, SoftDeleteMixin)
     # child tables the way org_id is (models/base.py): org_id never changes,
     # ownership does, so denormalizing would mean rewriting every child row on
     # reassignment. Null = unassigned (campaigns predating this column).
-    owner_user_id: Mapped[str | None] = mapped_column(
-        String(64), nullable=True, index=True
-    )
+    owner_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     brand: Mapped[str | None] = mapped_column(String(255), nullable=True)
     objective: Mapped[str | None] = mapped_column(Text, nullable=True)
     budget: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)

@@ -34,9 +34,7 @@ class CRUD[ModelT: Base]:
     def __init__(self, model: type[ModelT]):
         self.model = model
 
-    async def get(
-        self, db: AsyncSession, obj_id: uuid.UUID, *, org_id: str
-    ) -> ModelT | None:
+    async def get(self, db: AsyncSession, obj_id: uuid.UUID, *, org_id: str) -> ModelT | None:
         result = await db.execute(
             select(self.model).where(
                 self.model.id == obj_id,
@@ -72,11 +70,11 @@ class CRUD[ModelT: Base]:
         result = await db.execute(stmt)
         return list(result.scalars().all())
 
-    async def count(
-        self, db: AsyncSession, *, org_id: str, filters: dict | None = None
-    ) -> int:
-        stmt = select(func.count()).select_from(self.model).where(
-            self.model.org_id == org_id, self.model.deleted_at.is_(None)
+    async def count(self, db: AsyncSession, *, org_id: str, filters: dict | None = None) -> int:
+        stmt = (
+            select(func.count())
+            .select_from(self.model)
+            .where(self.model.org_id == org_id, self.model.deleted_at.is_(None))
         )
         for field, value in (filters or {}).items():
             if value is not None:
@@ -91,9 +89,7 @@ class CRUD[ModelT: Base]:
         await db.refresh(obj)
         return obj
 
-    async def update(
-        self, db: AsyncSession, obj: ModelT, data: BaseModel
-    ) -> ModelT:
+    async def update(self, db: AsyncSession, obj: ModelT, data: BaseModel) -> ModelT:
         for field, value in data.model_dump(exclude_unset=True).items():
             setattr(obj, field, value)
         await db.flush()
@@ -250,13 +246,17 @@ class CRUD[ModelT: Base]:
 
         if isinstance(obj, Campaign):
             ci_ids = (
-                await db.execute(
-                    sa.select(CampaignInfluencer.id).where(
-                        CampaignInfluencer.campaign_id == obj.id,
-                        CampaignInfluencer.org_id == org_id,
+                (
+                    await db.execute(
+                        sa.select(CampaignInfluencer.id).where(
+                            CampaignInfluencer.campaign_id == obj.id,
+                            CampaignInfluencer.org_id == org_id,
+                        )
                     )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             await db.execute(
                 sa.update(CampaignInfluencer)
                 .where(

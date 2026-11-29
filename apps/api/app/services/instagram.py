@@ -85,19 +85,13 @@ def compute_profile_metrics(profile: IgProfile) -> dict[str, float]:
 
     # Instagram's API doesn't expose share/repost counts, so ER is likes+comments only.
     engagement_rate = (
-        round((avg_likes + avg_comments) / profile.followers * 100, 4)
-        if profile.followers
-        else 0.0
+        round((avg_likes + avg_comments) / profile.followers * 100, 4) if profile.followers else 0.0
     )
 
     # ER by reach: mean of (likes + comments) / views over posts that have a
     # view count (reels/videos). Matches how tools like HypeAuditor report ER.
-    reach_ers = [
-        (p.likes + p.comments) / p.views * 100 for p in posts if p.views
-    ]
-    engagement_rate_reach = (
-        round(sum(reach_ers) / len(reach_ers), 4) if reach_ers else None
-    )
+    reach_ers = [(p.likes + p.comments) / p.views * 100 for p in posts if p.views]
+    engagement_rate_reach = round(sum(reach_ers) / len(reach_ers), 4) if reach_ers else None
 
     posting_frequency = 0.0
     if n >= 2:
@@ -203,9 +197,7 @@ def _login_from_env(client) -> str:
             f"Instagram sessionid login failed ({sessionid_error}) and no "
             "INSTAGRAM_USERNAME/INSTAGRAM_PASSWORD fallback is set."
         )
-    raise NotConnectedError(
-        "Set INSTAGRAM_SESSIONID or INSTAGRAM_USERNAME/INSTAGRAM_PASSWORD."
-    )
+    raise NotConnectedError("Set INSTAGRAM_SESSIONID or INSTAGRAM_USERNAME/INSTAGRAM_PASSWORD.")
 
 
 def _authenticated_client():
@@ -244,9 +236,7 @@ def fetch_profile(username: str, max_posts: int = DEFAULT_MAX_POSTS) -> IgProfil
     except UserNotFound as exc:
         raise InstagramError(f"Instagram profile '@{username}' was not found.") from exc
     except LoginRequired as exc:
-        raise NotConnectedError(
-            "Instagram session expired. Reconnect Instagram."
-        ) from exc
+        raise NotConnectedError("Instagram session expired. Reconnect Instagram.") from exc
     except Exception as exc:  # noqa: BLE001
         raise InstagramError(f"Could not load '@{username}': {exc}") from exc
 
@@ -330,9 +320,7 @@ def fetch_post(url: str) -> PostStats:
     except MediaNotFound as exc:
         raise InstagramError("That post was not found or is private.") from exc
     except LoginRequired as exc:
-        raise NotConnectedError(
-            "Instagram session expired. Reconnect Instagram."
-        ) from exc
+        raise NotConnectedError("Instagram session expired. Reconnect Instagram.") from exc
     except Exception as exc:  # noqa: BLE001
         raise InstagramError(f"Could not load the post: {exc}") from exc
 
@@ -376,9 +364,7 @@ async def store_post_metrics(
     (idempotent re-sync); manual entries always win and are left untouched.
     """
     ci = await db.get(CampaignInfluencer, post.campaign_influencer_id)
-    followers = (
-        await _latest_followers(db, ci.influencer_id, post.org_id) if ci else None
-    )
+    followers = await _latest_followers(db, ci.influencer_id, post.org_id) if ci else None
 
     values: dict[str, float] = {
         "likes": float(stats.likes),

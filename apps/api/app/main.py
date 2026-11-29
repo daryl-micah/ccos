@@ -29,6 +29,4 @@ app.include_router(api_router, prefix=settings.api_v1_prefix)
 
 # Outside api_router: an applicant has no org yet, so api_router's blanket
 # get_tenant dependency would 403 every request before it reached here.
-app.include_router(
-    beta_applications.router, prefix=settings.api_v1_prefix, tags=["applications"]
-)
+app.include_router(beta_applications.router, prefix=settings.api_v1_prefix, tags=["applications"])

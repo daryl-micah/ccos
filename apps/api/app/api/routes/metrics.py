@@ -28,9 +28,7 @@ async def _refresh_post_engagement(
         await metric_engine.recompute_post_engagement(db, post_id, org_id)
 
 
-async def _refresh_ci_kpis(
-    db: AsyncSession, ci_id: uuid.UUID | None, org_id: str
-) -> None:
+async def _refresh_ci_kpis(db: AsyncSession, ci_id: uuid.UUID | None, org_id: str) -> None:
     """Keep the creator's derived KPIs (CPV, ROAS, …) in step with its metrics."""
     if ci_id is not None:
         await metric_engine.recompute_for_ci_id(db, ci_id, org_id)
@@ -45,9 +43,7 @@ async def _validate_refs(db: AsyncSession, data: MetricCreate, org_id: str) -> N
         db, data.influencer_id, org_id=org_id
     ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Influencer not found")
-    if data.post_id is not None and not await post_crud.exists(
-        db, data.post_id, org_id=org_id
-    ):
+    if data.post_id is not None and not await post_crud.exists(db, data.post_id, org_id=org_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Post not found")
 
 
@@ -114,9 +110,7 @@ async def update_metric(
     if obj is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Metric not found")
     updated = await crud.update(db, obj, data)
-    await _refresh_post_engagement(
-        db, updated.post_id, updated.metric_name, tenant.org_id
-    )
+    await _refresh_post_engagement(db, updated.post_id, updated.metric_name, tenant.org_id)
     await _refresh_ci_kpis(db, updated.campaign_influencer_id, tenant.org_id)
     return updated
 

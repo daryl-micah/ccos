@@ -22,9 +22,7 @@ from app.services.reports import (
 
 router = APIRouter(tags=["reports"])
 
-XLSX_MEDIA_TYPE = (
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-)
+XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 influencer_crud = CRUD(Influencer)
 
@@ -33,9 +31,7 @@ def _xlsx_response(buf, filename: str) -> StreamingResponse:
     return StreamingResponse(
         buf,
         media_type=XLSX_MEDIA_TYPE,
-        headers={
-            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"
-        },
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
     )
 
 
@@ -92,9 +88,7 @@ async def export_campaign_posts(
 
 
 @router.get("/export/tracker")
-async def export_tracker(
-    db: AsyncSession = Depends(get_db), tenant: Tenant = Depends(get_tenant)
-):
+async def export_tracker(db: AsyncSession = Depends(get_db), tenant: Tenant = Depends(get_tenant)):
     """Overall campaigns tracker Excel (all campaigns, aggregated)."""
     buf, filename = await build_tracker_report(db, tenant.org_id)
     return _xlsx_response(buf, filename)
@@ -118,9 +112,7 @@ async def import_influencers(
     except ValueError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 - surface parse failures to the client
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, f"Could not read file: {exc}"
-        ) from exc
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Could not read file: {exc}") from exc
 
     if not rows:
         raise HTTPException(
@@ -162,6 +154,4 @@ async def import_influencer_links(
         await influencer_crud.create(db, InfluencerCreate(**row), org_id=tenant.org_id)
         for row in rows
     ]
-    return LinksImportResult(
-        created=len(created), created_influencers=created, skipped=skipped
-    )
+    return LinksImportResult(created=len(created), created_influencers=created, skipped=skipped)

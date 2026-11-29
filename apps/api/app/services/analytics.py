@@ -42,9 +42,9 @@ def _avg(values: list[float]) -> float | None:
     return round(sum(values) / len(values), 4) if values else None
 
 
-async def _ci_stats(db: AsyncSession, org_id: str, owner: str | None = None) -> tuple[
-    dict, dict[str, Influencer], dict[str, Campaign], dict[str, _CiStats]
-]:
+async def _ci_stats(
+    db: AsyncSession, org_id: str, owner: str | None = None
+) -> tuple[dict, dict[str, Influencer], dict[str, Campaign], dict[str, _CiStats]]:
     """Load the org's working set. ``owner`` narrows it to one user's campaigns.
 
     This is the single chokepoint every ranking below derives from, so
@@ -63,9 +63,7 @@ async def _ci_stats(db: AsyncSession, org_id: str, owner: str | None = None) -> 
     influencers = {
         str(i.id): i
         for i in await db.scalars(
-            select(Influencer).where(
-                Influencer.org_id == org_id, Influencer.deleted_at.is_(None)
-            )
+            select(Influencer).where(Influencer.org_id == org_id, Influencer.deleted_at.is_(None))
         )
     }
     campaigns = {
@@ -81,16 +79,10 @@ async def _ci_stats(db: AsyncSession, org_id: str, owner: str | None = None) -> 
     if owner is not None:
         cis = [ci for ci in cis if str(ci.campaign_id) in campaigns]
     metrics = list(
-        await db.scalars(
-            select(Metric).where(
-                Metric.org_id == org_id, Metric.deleted_at.is_(None)
-            )
-        )
+        await db.scalars(select(Metric).where(Metric.org_id == org_id, Metric.deleted_at.is_(None)))
     )
 
-    by_ci_name: dict[str, dict[str, list[Metric]]] = defaultdict(
-        lambda: defaultdict(list)
-    )
+    by_ci_name: dict[str, dict[str, list[Metric]]] = defaultdict(lambda: defaultdict(list))
     for m in metrics:
         by_ci_name[str(m.campaign_influencer_id)][m.metric_name].append(m)
 
@@ -126,9 +118,7 @@ class _Agg:
     rates: list = field(default_factory=list)
 
 
-async def creator_rankings(
-    db: AsyncSession, org_id: str, owner: str | None = None
-) -> list[dict]:
+async def creator_rankings(db: AsyncSession, org_id: str, owner: str | None = None) -> list[dict]:
     cis, influencers, _campaigns, stats = await _ci_stats(db, org_id, owner)
     agg: dict[str, _Agg] = defaultdict(_Agg)
     for ci in cis:
@@ -156,8 +146,7 @@ async def creator_rankings(
                 "roas": _roas(a.spend, a.revenue),
                 "cpv": _cpv(a.spend, a.views),
                 "avg_engagement_rate": _avg(a.rates),
-                "repeat_candidate": len(a.campaigns) > 1
-                and (_roas(a.spend, a.revenue) or 0) >= 1,
+                "repeat_candidate": len(a.campaigns) > 1 and (_roas(a.spend, a.revenue) or 0) >= 1,
             }
         )
     rows.sort(key=lambda r: (r["roas"] is not None, r["roas"] or 0), reverse=True)
@@ -197,21 +186,15 @@ async def _group_by(
     return rows
 
 
-async def city_rankings(
-    db: AsyncSession, org_id: str, owner: str | None = None
-) -> list[dict]:
+async def city_rankings(db: AsyncSession, org_id: str, owner: str | None = None) -> list[dict]:
     return await _group_by(db, org_id, "city", owner)
 
 
-async def category_rankings(
-    db: AsyncSession, org_id: str, owner: str | None = None
-) -> list[dict]:
+async def category_rankings(db: AsyncSession, org_id: str, owner: str | None = None) -> list[dict]:
     return await _group_by(db, org_id, "category", owner)
 
 
-async def campaign_rankings(
-    db: AsyncSession, org_id: str, owner: str | None = None
-) -> list[dict]:
+async def campaign_rankings(db: AsyncSession, org_id: str, owner: str | None = None) -> list[dict]:
     cis, _influencers, campaigns, stats = await _ci_stats(db, org_id, owner)
     agg: dict[str, _Agg] = defaultdict(_Agg)
     for ci in cis:

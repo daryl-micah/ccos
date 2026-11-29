@@ -38,9 +38,7 @@ class Post(Base, UUIDMixin, OrgScopedMixin, TimestampMixin, SoftDeleteMixin):
         index=True,
     )
     url: Mapped[str] = mapped_column(Text, nullable=False)
-    platform: Mapped[str] = mapped_column(
-        String(32), nullable=False, default=Platform.INSTAGRAM
-    )
+    platform: Mapped[str] = mapped_column(String(32), nullable=False, default=Platform.INSTAGRAM)
     posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
