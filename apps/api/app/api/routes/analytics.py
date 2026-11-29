@@ -1,8 +1,11 @@
-from fastapi import APIRouter, Depends, Query
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Tenant, get_tenant
 from app.core.database import get_db
+from app.schemas.analytics import CreatorScorecard
 from app.services import analytics
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
@@ -20,6 +23,19 @@ async def creators(
 ) -> list[dict]:
     """Per-creator performance across all campaigns (best ROAS first)."""
     return await analytics.creator_rankings(db, tenant.org_id, owner)
+
+
+@router.get("/creators/{influencer_id}/scorecard", response_model=CreatorScorecard)
+async def creator_scorecard(
+    influencer_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    tenant: Tenant = Depends(get_tenant),
+) -> dict:
+    """One creator across all campaigns, with a rebook verdict and its reasons."""
+    card = await analytics.creator_scorecard(db, tenant.org_id, influencer_id)
+    if card is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Influencer not found")
+    return card
 
 
 @router.get("/cities")

@@ -9,15 +9,19 @@ engagement_rate (manual overrides win), then roll those up by creator,
 city, category and campaign.
 """
 
+import uuid
 from collections import defaultdict
 from dataclasses import dataclass, field
+from datetime import date
+from statistics import median
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crud import owner_where
-from app.models import Campaign, CampaignInfluencer, Influencer, Metric
+from app.models import Campaign, CampaignInfluencer, Deliverable, Influencer, Metric, Post
 from app.models.enums import MetricSource
+from app.services.reports import _latest_followers
 
 
 @dataclass
@@ -235,3 +239,161 @@ async def campaign_rankings(db: AsyncSession, org_id: str, owner: str | None = N
         )
     rows.sort(key=lambda r: (r["roas"] is not None, r["roas"] or 0), reverse=True)
     return rows
+
+
+# --- Creator scorecard + rebook flag -----------------------------------------
+
+# Rebook rule v1 thresholds. Guesses; tune once there is enough history.
+REBOOK_MIN_CAMPAIGNS = 2
+REBOOK_MIN_ROAS = 1.0
+REBOOK_MIN_ON_TIME = 0.8
+
+
+def _median(values: list[float]) -> float | None:
+    return round(median(values), 4) if values else None
+
+
+def rebook_verdict(
+    campaigns: int,
+    spend: float,
+    revenue: float,
+    engagement_rate: float | None,
+    org_median_er: float | None,
+    on_time_rate: float | None,
+) -> tuple[str, list[str]]:
+    """Return (yes | maybe | no | insufficient_data, human-readable reasons)."""
+    if campaigns == 0:
+        return "insufficient_data", ["Not part of any campaign yet"]
+    missing = [name for name, v in (("spend", spend), ("revenue", revenue)) if v <= 0]
+    if missing:
+        # Zero revenue almost always means "not tracked", not a real zero.
+        return "insufficient_data", [f"No {' or '.join(missing)} recorded"]
+
+    roas = revenue / spend
+    roas_ok = roas >= REBOOK_MIN_ROAS
+    plural = "s" if campaigns > 1 else ""
+    reasons = [
+        f"ROAS {roas:.2f} across {campaigns} campaign{plural} "
+        f"({'meets' if roas_ok else 'below'} {REBOOK_MIN_ROAS:g})"
+    ]
+    if campaigns < REBOOK_MIN_CAMPAIGNS:
+        # One campaign is too little history for a confident "yes".
+        reasons.append(f"Only 1 campaign (need {REBOOK_MIN_CAMPAIGNS} for a yes)")
+        return ("maybe" if roas_ok else "no"), reasons
+    if not roas_ok:
+        return "no", reasons
+
+    missed = 0
+    if engagement_rate is None or org_median_er is None:
+        missed += 1
+        reasons.append("No engagement rate to compare with the org median")
+    elif engagement_rate >= org_median_er:
+        reasons.append(f"ER {engagement_rate:.2f}% at or above org median {org_median_er:.2f}%")
+    else:
+        missed += 1
+        reasons.append(f"ER {engagement_rate:.2f}% below org median {org_median_er:.2f}%")
+
+    if on_time_rate is None:
+        missed += 1
+        reasons.append("No deliverable due dates to measure on-time delivery")
+    elif on_time_rate >= REBOOK_MIN_ON_TIME:
+        reasons.append(f"{on_time_rate:.0%} of deliverables on time")
+    else:
+        missed += 1
+        reasons.append(
+            f"Only {on_time_rate:.0%} of deliverables on time (target {REBOOK_MIN_ON_TIME:.0%})"
+        )
+    return ("yes" if missed == 0 else "maybe"), reasons
+
+
+def _on_time_rate(deliverables: list[Deliverable], today: date) -> float | None:
+    """Share of due deliverables posted by their due date; unposted past-due ones count late."""
+    due = [d for d in deliverables if d.due_date and (d.posted_date or d.due_date < today)]
+    if not due:
+        return None
+    on_time = sum(1 for d in due if d.posted_date and d.posted_date <= d.due_date)
+    return round(on_time / len(due), 4)
+
+
+async def creator_scorecard(db: AsyncSession, org_id: str, influencer_id: uuid.UUID) -> dict | None:
+    """Cross-campaign scorecard for one creator; None if not in this org."""
+    cis, influencers, campaigns, stats = await _ci_stats(db, org_id)
+    key = str(influencer_id)
+    inf = influencers.get(key)
+    if inf is None:
+        return None
+
+    org_rows = [_creator_row(i, influencers.get(i), a) for i, a in _by_creator(cis, stats).items()]
+    mine = [ci for ci in cis if str(ci.influencer_id) == key and str(ci.campaign_id) in campaigns]
+    agg = _by_creator(mine, stats).get(key, _Agg())
+    row = _creator_row(key, inf, agg)
+
+    ci_ids = [ci.id for ci in mine] or [uuid.uuid4()]
+    deliverables = list(
+        await db.scalars(
+            select(Deliverable).where(
+                Deliverable.org_id == org_id,
+                Deliverable.deleted_at.is_(None),
+                Deliverable.campaign_influencer_id.in_(ci_ids),
+            )
+        )
+    )
+    posts_delivered = await db.scalar(
+        select(func.count(Post.id)).where(
+            Post.org_id == org_id,
+            Post.deleted_at.is_(None),
+            Post.campaign_influencer_id.in_(ci_ids),
+        )
+    )
+    followers = (await _latest_followers(db, [inf.id], org_id)).get(inf.id)
+
+    org = {
+        "median_roas": _median([r["roas"] for r in org_rows if r["roas"] is not None]),
+        "median_engagement_rate": _median(
+            [r["avg_engagement_rate"] for r in org_rows if r["avg_engagement_rate"] is not None]
+        ),
+    }
+    on_time = _on_time_rate(deliverables, date.today())
+    rebook, reasons = rebook_verdict(
+        row["campaigns"],
+        agg.spend,
+        agg.revenue,
+        row["avg_engagement_rate"],
+        org["median_engagement_rate"],
+        on_time,
+    )
+
+    per_campaign = []
+    for ci in mine:
+        c, s = campaigns[str(ci.campaign_id)], stats[str(ci.id)]
+        per_campaign.append(
+            {
+                "campaign_id": str(c.id),
+                "name": c.name,
+                "status": ci.status,
+                "start_date": c.start_date,
+                "end_date": c.end_date,
+                "spend": round(s.spend, 2),
+                "revenue": round(s.revenue, 2),
+                "roas": _roas(s.spend, s.revenue),
+                "views": round(s.views, 2),
+                "engagement_rate": s.engagement_rate,
+            }
+        )
+    per_campaign.sort(key=lambda r: r["start_date"] or date.min, reverse=True)
+    dates = [d for c in per_campaign for d in (c["end_date"], c["start_date"]) if d]
+
+    return {
+        **row,
+        "views": round(agg.views, 2),
+        "avg_engagement_rate_reach": _avg(agg.reach_rates),
+        "on_time_rate": on_time,
+        "posts_delivered": posts_delivered or 0,
+        "posts_committed": sum(d.quantity for d in deliverables),
+        "last_collaborated": max(dates) if dates else None,
+        "latest_followers": followers,
+        "org": org,
+        "rebook": rebook,
+        "reasons": reasons,
+        "per_campaign": per_campaign,
+    }
