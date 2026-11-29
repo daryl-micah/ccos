@@ -64,6 +64,24 @@ class Settings(BaseSettings):
     clerk_secret_key: str = ""
     clerk_jwks_url: str = "https://api.clerk.com/v1/jwks"
 
+    # Google Sheets push (per-user OAuth, scope drive.file). Leave any blank to
+    # disable the feature. ``google_token_key`` is a comma-separated list of
+    # Fernet keys (newest first) encrypting stored refresh tokens and signing
+    # OAuth state; prepend a new key to rotate.
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = ""  # https://<web>/api/v1/integrations/google/callback
+    google_token_key: str = ""
+
+    @property
+    def google_enabled(self) -> bool:
+        return bool(
+            self.google_client_id
+            and self.google_client_secret
+            and self.google_redirect_uri
+            and self.google_token_key
+        )
+
     # Comma-separated string in env (CORS_ORIGINS); use ``cors_origins`` for the list.
     cors_origins_raw: str = Field(default="http://localhost:3000", validation_alias="CORS_ORIGINS")
 

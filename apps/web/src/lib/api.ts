@@ -250,16 +250,17 @@ export const api = {
     exportCampaignUrl: (campaignId: string) =>
       `${BASE_URL}/export/campaigns/${campaignId}`,
     /** Single 'POA - Supply' sheet (one row per live post, master-tracker layout). */
-    exportCampaignPoaUrl: (campaignId: string) =>
-      `${BASE_URL}/export/campaigns/${campaignId}/poa`,
+    exportCampaignPoaUrl: (campaignId: string, format: ExportFormat = "xlsx") =>
+      `${BASE_URL}/export/campaigns/${campaignId}/poa?format=${format}`,
     /** Campaign-wise creators Excel. */
-    exportCampaignCreatorsUrl: (campaignId: string) =>
-      `${BASE_URL}/export/campaigns/${campaignId}/creators`,
+    exportCampaignCreatorsUrl: (campaignId: string, format: ExportFormat = "xlsx") =>
+      `${BASE_URL}/export/campaigns/${campaignId}/creators?format=${format}`,
     /** Campaign-wise posts Excel. */
-    exportCampaignPostsUrl: (campaignId: string) =>
-      `${BASE_URL}/export/campaigns/${campaignId}/posts`,
+    exportCampaignPostsUrl: (campaignId: string, format: ExportFormat = "xlsx") =>
+      `${BASE_URL}/export/campaigns/${campaignId}/posts?format=${format}`,
     /** Overall campaigns tracker Excel (all campaigns). */
-    exportTrackerUrl: () => `${BASE_URL}/export/tracker`,
+    exportTrackerUrl: (format: ExportFormat = "xlsx") =>
+      `${BASE_URL}/export/tracker?format=${format}`,
     /** One creator's cross-campaign scorecard Excel. */
     exportCreatorScorecardUrl: (influencerId: string) =>
       `${BASE_URL}/export/creators/${influencerId}/scorecard`,
@@ -332,7 +333,47 @@ export const api = {
         cache: "no-store",
       }),
   },
+  google: {
+    status: () => request<GoogleStatus>("/integrations/google/status"),
+    /** Google consent-screen URL, opened in a popup. */
+    connectUrl: () =>
+      request<{ auth_url: string }>("/integrations/google/connect"),
+    disconnect: () =>
+      request<void>("/integrations/google", { method: "DELETE" }),
+  },
+  sheets: {
+    /** The caller's synced sheet for this export, or null if never pushed. */
+    get: (kind: SheetKind, targetId?: string) =>
+      request<SheetExport | null>(sheetPath(kind, targetId)),
+    /** Push (first time: create) the export to Google Sheets. 409 = connect Google first. */
+    push: (kind: SheetKind, targetId?: string) =>
+      request<SheetExport>(sheetPath(kind, targetId), { method: "POST" }),
+  },
 };
+
+function sheetPath(kind: SheetKind, targetId?: string): string {
+  return targetId ? `/export/sheets/${kind}/${targetId}` : `/export/sheets/${kind}`;
+}
+
+export type ExportFormat = "xlsx" | "csv";
+
+export type SheetKind = "creators" | "posts" | "poa" | "tracker";
+
+export interface GoogleStatus {
+  enabled: boolean;
+  connected: boolean;
+  email: string | null;
+}
+
+export interface SheetExport {
+  kind: SheetKind;
+  target_id: string | null;
+  spreadsheet_id: string;
+  spreadsheet_url: string;
+  tab: string;
+  last_synced_at: string | null;
+  row_count: number;
+}
 
 export interface ImportResult {
   created: number;

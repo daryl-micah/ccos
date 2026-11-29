@@ -4,6 +4,7 @@ from app.models.beta_application import BetaApplication
 from app.models.campaign import Campaign
 from app.models.campaign_influencer import CampaignInfluencer
 from app.models.deliverable import Deliverable
+from app.models.google import GoogleConnection, SheetExport
 from app.models.influencer import Influencer
 from app.models.insight import Insight
 from app.models.instagram_connection import InstagramConnection
@@ -18,10 +19,12 @@ __all__ = [
     "Campaign",
     "CampaignInfluencer",
     "Deliverable",
+    "GoogleConnection",
     "Influencer",
     "Insight",
     "InstagramConnection",
     "Metric",
     "Post",
     "ShareLink",
+    "SheetExport",
 ]
