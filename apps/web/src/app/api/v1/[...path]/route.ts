@@ -27,26 +27,47 @@ const STRIPPED_HEADERS = [
   "host",
 ];
 
+// Exactly /api/v1/public/reports/<token>, GET or POST. Kept narrow on purpose:
+// it's the only path the BFF forwards without a Clerk session.
+function isPublicReport(path: string[], method: string): boolean {
+  return (
+    path.length === 3 &&
+    path[0] === "public" &&
+    path[1] === "reports" &&
+    (method === "GET" || method === "POST")
+  );
+}
+
 async function handler(
   request: NextRequest,
   { params }: { params: Promise<{ path: string[] }> },
 ) {
-  const { getToken } = await auth();
-  const token = await getToken();
-
-  if (!token) {
-    return NextResponse.json({ detail: "Unauthorized" }, { status: 401 });
-  }
-
   const { path } = await params;
   const upstreamUrl = new URL(
     `/api/v1/${path.join("/")}${request.nextUrl.search}`,
     apiInternalUrl,
   );
 
-  const headers = new Headers(request.headers);
-  for (const name of STRIPPED_HEADERS) headers.delete(name);
-  headers.set("authorization", `Bearer ${token}`);
+  let headers: Headers;
+  if (isPublicReport(path, request.method)) {
+    // Anonymous share-link viewer: forward no cookies or credentials, only
+    // the body type and the client IP the API rate-limits on (the last
+    // X-Forwarded-For hop is the one our own proxy appended).
+    headers = new Headers();
+    const type = request.headers.get("content-type");
+    if (type) headers.set("content-type", type);
+    const ip = request.headers.get("x-forwarded-for")?.split(",").pop()?.trim();
+    if (ip) headers.set("x-forwarded-for", ip);
+  } else {
+    const { getToken } = await auth();
+    const token = await getToken();
+    if (!token) {
+      return NextResponse.json({ detail: "Unauthorized" }, { status: 401 });
+    }
+    headers = new Headers(request.headers);
+    for (const name of STRIPPED_HEADERS) headers.delete(name);
+    headers.set("authorization", `Bearer ${token}`);
+  }
 
   // Streaming a request body through Node's fetch (undici) requires `duplex`,
   // which isn't in the DOM RequestInit type yet.

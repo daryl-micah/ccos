@@ -8,6 +8,7 @@ from app.models.influencer import Influencer
 from app.models.insight import Insight
 from app.models.metric import Metric
 from app.models.post import Post
+from app.models.share_link import ShareLink
 
 __all__ = [
     "Agency",
@@ -20,4 +21,5 @@ __all__ = [
     "Insight",
     "Metric",
     "Post",
+    "ShareLink",
 ]
