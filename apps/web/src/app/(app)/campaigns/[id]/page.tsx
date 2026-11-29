@@ -3,7 +3,7 @@
 import * as React from "react";
 import { use } from "react";
 import Link from "next/link";
-import { ArrowLeft, Download, Plus, Pencil, Trash2, ExternalLink, Upload } from "lucide-react";
+import { ArrowLeft, Download, Plus, Pencil, Trash2, ExternalLink, Upload, Share2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import type {
   Agency,
@@ -32,6 +32,7 @@ import { Modal } from "@/components/ui/modal";
 import { AddCreatorForm } from "@/components/campaigns/add-creator-form";
 import { EditCreatorForm } from "@/components/campaigns/edit-creator-form";
 import { RosterImportModal } from "@/components/campaigns/roster-import";
+import { ShareModal } from "@/components/campaigns/share-modal";
 
 export default function CampaignDetailPage({
   params,
@@ -54,6 +55,7 @@ export default function CampaignDetailPage({
     null,
   );
   const [showRoster, setShowRoster] = React.useState(false);
+  const [showShare, setShowShare] = React.useState(false);
 
   React.useEffect(() => {
     (async () => {
@@ -275,11 +277,16 @@ export default function CampaignDetailPage({
         title={campaign.name}
         description={campaign.brand ?? undefined}
         action={
-          <a href={api.reports.exportCampaignPoaUrl(id)}>
-            <Button>
-              <Download /> Export
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setShowShare(true)}>
+              <Share2 /> Share
             </Button>
-          </a>
+            <a href={api.reports.exportCampaignPoaUrl(id)}>
+              <Button>
+                <Download /> Export
+              </Button>
+            </a>
+          </div>
         }
       />
       <div className="space-y-6 p-8">
@@ -582,6 +589,12 @@ export default function CampaignDetailPage({
         open={showRoster}
         onClose={() => setShowRoster(false)}
         onImported={reloadRoster}
+      />
+
+      <ShareModal
+        campaignId={id}
+        open={showShare}
+        onClose={() => setShowShare(false)}
       />
     </>
   );

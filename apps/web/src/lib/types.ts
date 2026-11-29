@@ -1,5 +1,59 @@
 // Shared types mirroring the FastAPI backend (apps/api/app/schemas).
 
+// --- Client report share links ---
+
+export interface ShareLink {
+  id: string;
+  campaign_id: string;
+  label: string | null;
+  has_pin: boolean;
+  expires_at: string | null;
+  revoked_at: string | null;
+  last_viewed_at: string | null;
+  created_at: string;
+}
+
+export interface ShareLinkCreated extends ShareLink {
+  /** Path ("/r/<token>"), returned only at creation. */
+  url: string;
+}
+
+export interface PublicReportMeta {
+  requires_pin: boolean;
+  agency_name: string | null;
+  agency_logo_url: string | null;
+}
+
+export interface PublicReport {
+  agency_name: string | null;
+  agency_logo_url: string | null;
+  campaign: {
+    name: string;
+    brand: string | null;
+    objective: string | null;
+    status: string;
+    start_date: string | null;
+    end_date: string | null;
+  };
+  totals: Record<string, number>;
+  creators: {
+    name: string;
+    handle: string | null;
+    platform: string | null;
+    followers: number | null;
+    city: string | null;
+    status: string;
+    metrics: Record<string, number>;
+  }[];
+  posts: {
+    creator_index: number;
+    url: string;
+    platform: string;
+    posted_at: string | null;
+    metrics: Record<string, number>;
+  }[];
+}
+
 export type CampaignStatus = "draft" | "active" | "completed";
 
 export type CampaignInfluencerStatus =

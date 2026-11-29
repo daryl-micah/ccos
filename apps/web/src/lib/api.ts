@@ -17,6 +17,8 @@ import type {
   Metric,
   Post,
   PostMetricsResult,
+  ShareLink,
+  ShareLinkCreated,
   Trends,
   YouTubeStatus,
   YouTubeSyncResult,
@@ -278,6 +280,37 @@ export const api = {
       }
       return res.json() as Promise<LinksImportResult>;
     },
+  },
+  shareLinks: {
+    list: (campaignId: string) =>
+      request<ShareLink[]>(`/campaigns/${campaignId}/share-links`),
+    /** The returned url is shown once; only its hash is stored. */
+    create: (
+      campaignId: string,
+      data: { pin?: string; expires_in_days?: number; label?: string },
+    ) =>
+      request<ShareLinkCreated>(`/campaigns/${campaignId}/share-links`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    /** 204: resolves to undefined. */
+    revoke: (linkId: string) =>
+      request<void>(`/share-links/${linkId}`, { method: "DELETE" }),
+  },
+  // Anonymous share-link viewer. Plain fetch, not request(): callers branch on
+  // 401 (PIN) / 404 / 429 rather than catching ApiError.
+  publicReports: {
+    meta: (token: string) =>
+      fetch(`${BASE_URL}/public/reports/${encodeURIComponent(token)}`, {
+        cache: "no-store",
+      }),
+    report: (token: string, pin?: string) =>
+      fetch(`${BASE_URL}/public/reports/${encodeURIComponent(token)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pin ? { pin } : {}),
+        cache: "no-store",
+      }),
   },
 };
 
