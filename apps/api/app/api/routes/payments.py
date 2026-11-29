@@ -37,7 +37,7 @@ def _fy_range(fy: str) -> tuple[date, date]:
     try:
         return fy_bounds(fy)
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
 
 async def _ci_or_404(db: AsyncSession, ci_id: uuid.UUID, org_id: str) -> CampaignInfluencer:
@@ -173,12 +173,12 @@ async def update_payment(
     changes = data.model_dump(exclude_unset=True)
     for f in ("status", "amount", "tds_amount", "kind"):
         if f in changes and changes[f] is None:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{f} cannot be null")
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{f} cannot be null")
     checked = ("status", "paid_on", "mode", "amount", "tds_amount")
     try:
         check_payment(**{f: changes.get(f, getattr(obj, f)) for f in checked})
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     return await crud.update(db, obj, data)
 
 

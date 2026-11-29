@@ -245,11 +245,11 @@ async def update_influencer_tax(
                 obj.pan_last4 = pan_last4(raw)
             except ValueError as exc:
                 # Message never contains the input; ``from None`` keeps it out of tracebacks.
-                raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
             obj.pan_status = PanStatus.PROVIDED
     if data.pan_verified is not None:
         if not obj.pan_last4:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "No PAN on file to verify")
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "No PAN on file to verify")
         obj.pan_status = PanStatus.VERIFIED if data.pan_verified else PanStatus.PROVIDED
     if "pan_holder_name" in fields:
         obj.pan_holder_name = data.pan_holder_name

@@ -122,7 +122,7 @@ async def export_payments_csv(
     try:
         data, filename = await build_payments_csv(db, tenant.org_id, fy or fy_of(date.today()))
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     return _csv_response(data, filename)
 
 
