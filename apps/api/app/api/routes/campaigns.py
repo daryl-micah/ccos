@@ -1,9 +1,11 @@
 import uuid
 
+import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import clerk
 from app.core.auth import Tenant, get_tenant
 from app.core.database import get_db
 from app.crud import CRUD, owner_where
@@ -124,12 +126,27 @@ async def restore_campaign(
     return obj
 
 
+async def _check_owner(tenant: Tenant, owner_user_id: str | None) -> None:
+    """Owner must belong to the caller's org (the client can send any user id)."""
+    if owner_user_id is None or owner_user_id == tenant.user_id:
+        return
+    try:
+        member = await clerk.is_org_member(tenant.org_id, owner_user_id)
+    except httpx.HTTPError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Could not verify owner") from exc
+    if not member:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "Owner is not in this organization"
+        )
+
+
 @router.post("", response_model=CampaignOut, status_code=status.HTTP_201_CREATED)
 async def create_campaign(
     data: CampaignCreate,
     db: AsyncSession = Depends(get_db),
     tenant: Tenant = Depends(get_tenant),
 ):
+    await _check_owner(tenant, data.owner_user_id)
     # Default ownership to whoever created it; the form can override.
     if data.owner_user_id is None:
         data = data.model_copy(update={"owner_user_id": tenant.user_id})
@@ -158,6 +175,7 @@ async def update_campaign(
     obj = await crud.get(db, campaign_id, org_id=tenant.org_id)
     if obj is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Campaign not found")
+    await _check_owner(tenant, data.owner_user_id)
     return await crud.update(db, obj, data)
 
 

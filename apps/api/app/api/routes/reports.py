@@ -3,7 +3,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Tenant, get_tenant
@@ -25,6 +25,20 @@ router = APIRouter(tags=["reports"])
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 influencer_crud = CRUD(Influencer)
+
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+
+
+def _validate_rows(rows: list[dict]) -> list[InfluencerCreate]:
+    """Validate every row up front so a bad one fails the import before any create."""
+    out = []
+    for n, row in enumerate(rows, start=1):
+        try:
+            out.append(InfluencerCreate(**row))
+        except ValidationError as exc:
+            detail = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Row {n}: {detail}") from exc
+    return out
 
 
 def _xlsx_response(buf, filename: str) -> StreamingResponse:
@@ -106,7 +120,12 @@ async def import_influencers(
     tenant: Tenant = Depends(get_tenant),
 ):
     """Bulk-create influencers from a CSV or Excel upload."""
-    content = await file.read()
+    too_big = HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "File exceeds 5 MB")
+    if file.size is not None and file.size > MAX_UPLOAD_BYTES:
+        raise too_big
+    content = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise too_big
     try:
         rows = parse_influencer_rows(file.filename or "upload", content)
     except ValueError as exc:
@@ -121,8 +140,8 @@ async def import_influencers(
         )
 
     created = [
-        await influencer_crud.create(db, InfluencerCreate(**row), org_id=tenant.org_id)
-        for row in rows
+        await influencer_crud.create(db, data, org_id=tenant.org_id)
+        for data in _validate_rows(rows)
     ]
     return ImportResult(created=len(created), created_influencers=created)
 
@@ -151,7 +170,7 @@ async def import_influencer_links(
             "No valid Instagram or YouTube profile links were found.",
         )
     created = [
-        await influencer_crud.create(db, InfluencerCreate(**row), org_id=tenant.org_id)
-        for row in rows
+        await influencer_crud.create(db, data, org_id=tenant.org_id)
+        for data in _validate_rows(rows)
     ]
     return LinksImportResult(created=len(created), created_influencers=created, skipped=skipped)

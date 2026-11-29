@@ -23,3 +23,15 @@ async def set_public_metadata(clerk_user_id: str, metadata: dict) -> None:
             json={"public_metadata": metadata},
         )
         resp.raise_for_status()
+
+
+async def is_org_member(org_id: str, user_id: str) -> bool:
+    """Raises httpx.HTTPError if Clerk is unreachable or errors."""
+    async with httpx.AsyncClient(timeout=5.0) as client:
+        resp = await client.get(
+            f"{_BASE_URL}/organizations/{org_id}/memberships",
+            headers={"Authorization": f"Bearer {settings.clerk_secret_key}"},
+            params={"user_id": user_id, "limit": 1},
+        )
+        resp.raise_for_status()
+    return resp.json().get("total_count", 0) > 0
