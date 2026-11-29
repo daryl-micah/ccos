@@ -1,8 +1,11 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
 from sqlalchemy import select
 
 from app.models import Campaign, CampaignInfluencer, Influencer, Metric, Post
 from app.models.enums import MetricSource
-from app.services.metric_engine import recompute_for_ci, recompute_post_engagement
+from app.services.metric_engine import pick, recompute_for_ci, recompute_post_engagement
 
 ORG = "org_a"
 
@@ -92,3 +95,50 @@ async def test_post_engagement_rates(db):
     rates = await recompute_post_engagement(db, post.id, ORG)
     assert float(rates["engagement_rate"].metric_value) == 10.0  # / followers
     assert float(rates["engagement_rate_reach"].metric_value) == 2.0  # / views
+
+
+@pytest.mark.parametrize(
+    ("winner", "older_loser"),
+    [
+        (MetricSource.MANUAL, MetricSource.INSTAGRAM_API),
+        (MetricSource.INSTAGRAM_API, MetricSource.INSTAGRAM),
+        (MetricSource.INSTAGRAM, MetricSource.CALCULATED),
+        (MetricSource.MANUAL, MetricSource.CALCULATED),
+    ],
+)
+def test_pick_ranks_source_before_recency(winner, older_loser):
+    now = datetime.now(UTC)
+    rows = [
+        Metric(metric_name="likes", metric_value=1, source=winner, captured_at=now),
+        # the lower-ranked row is newer, and must still lose
+        Metric(
+            metric_name="likes",
+            metric_value=2,
+            source=older_loser,
+            captured_at=now + timedelta(hours=1),
+        ),
+    ]
+    assert pick(rows).source == winner
+    assert pick([]) is None
+
+
+async def test_er_uses_api_winner_once_per_post(db):
+    ci = await _ci(db)
+    post = Post(campaign_influencer_id=ci.id, url="https://instagram.com/p/y", org_id=ORG)
+    db.add(post)
+    await db.flush()
+    later = datetime.now(UTC) + timedelta(hours=1)
+    s = {"post_id": post.id, "campaign_influencer_id": ci.id}
+    db.add_all(
+        [
+            _m("followers", 1000, MetricSource.INSTAGRAM_API, influencer_id=ci.influencer_id),
+            _m("followers", 10, MetricSource.INSTAGRAM, influencer_id=ci.influencer_id),
+            _m("likes", 100, MetricSource.INSTAGRAM_API, **s),
+            _m("likes", 1, MetricSource.INSTAGRAM, captured_at=later, **s),
+        ]
+    )
+    await db.flush()
+    rates = await recompute_post_engagement(db, post.id, ORG)
+    assert float(rates["engagement_rate"].metric_value) == 10.0  # 100 / 1000, API wins both
+    await recompute_for_ci(db, ci, ORG)
+    assert (await _calc(db, ci))["engagement_rate"] == 10.0  # likes counted once per post

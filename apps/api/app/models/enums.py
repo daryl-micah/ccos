@@ -38,6 +38,7 @@ class Platform(StrEnum):
 class MetricSource(StrEnum):
     MANUAL = "manual"
     INSTAGRAM = "instagram"
+    INSTAGRAM_API = "instagram_api"  # creator-authorized official Graph API
     YOUTUBE = "youtube"
     FIREBASE = "firebase"
     APPSFLYER = "appsflyer"
