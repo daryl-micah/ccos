@@ -44,3 +44,10 @@ class MetricSource(StrEnum):
     APPSFLYER = "appsflyer"
     BRANCH = "branch"
     CALCULATED = "calculated"
+
+
+class InstagramConnectionStatus(StrEnum):
+    PENDING = "pending"  # connect link sent, creator hasn't authorized yet
+    ACTIVE = "active"
+    EXPIRED = "expired"  # token invalid/expired; needs a reconnect link
+    REVOKED = "revoked"  # disconnected by the org or deauthorized by the creator

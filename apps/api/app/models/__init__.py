@@ -6,6 +6,7 @@ from app.models.campaign_influencer import CampaignInfluencer
 from app.models.deliverable import Deliverable
 from app.models.influencer import Influencer
 from app.models.insight import Insight
+from app.models.instagram_connection import InstagramConnection
 from app.models.metric import Metric
 from app.models.post import Post
 
@@ -18,6 +19,7 @@ __all__ = [
     "Deliverable",
     "Influencer",
     "Insight",
+    "InstagramConnection",
     "Metric",
     "Post",
 ]
