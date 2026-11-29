@@ -13,6 +13,7 @@ Monorepo (`pnpm@11.1.1` workspaces). Two apps, no shared packages yet:
 - Every row carries `org_id` (`OrgScopedMixin`). Every route/query must filter by `tenant.org_id`; another org's row is a 404.
 - Browser calls go through the Next BFF `apps/web/src/app/api/v1/[...path]/route.ts`, which attaches the Clerk token and proxies to the API.
 - `core/clerk.py` is a small Clerk Backend API client (`set_public_metadata`, `is_org_member`).
+- Public routers (no `get_tenant`) mount on `app` in `main.py`: `beta_applications`, and `instagram_public` (connect-link resolve, OAuth callback, Meta deauthorize/data-deletion with `signed_request`). The web page `/connect/instagram/[token]` is public in `proxy.ts` and calls the API server-side, not via the BFF.
 
 ## Quick start (local dev)
 
@@ -38,10 +39,11 @@ pnpm install && pnpm dev:web                   # localhost:3000
 
 CLI jobs (`cd apps/api && uv run python -m app.cli <cmd>`), run daily by Heroku Scheduler:
 `snapshot` (Instagram, all orgs), `youtube-snapshot`, `recompute-metrics`, `list-pending`, `approve <clerk_user_id>`.
+Official Instagram API jobs (no-ops unless `INSTAGRAM_OFFICIAL_ENABLED`): `instagram-api-sync` (daily), `refresh-instagram-tokens` (daily), `capture-stories` (every 1-2h; stories vanish after 24h).
 
 ## Tests & CI
 
-- `apps/api/tests/` run against real Postgres: DB `ccos_test` (override with `TEST_DATABASE_URL`), created and migrated with Alembic once per session, truncated between tests. `conftest.py` overrides `get_db`/`get_tenant` (`as_org(ORG_B)` switches tenant). Monkeypatch `clerk.is_org_member` and Instagram fetches; never hit the network.
+- `apps/api/tests/` run against real Postgres: DB `ccos_test` (override with `TEST_DATABASE_URL`), created and migrated with Alembic once per session, truncated between tests. `conftest.py` overrides `get_db`/`get_tenant` (`as_org(ORG_B)` switches tenant). Monkeypatch `clerk.is_org_member` and Instagram fetches; mock Graph by monkeypatching `instagram_api.http_client` with an `httpx.MockTransport` (`tests/test_instagram_api.py`); never hit the network.
 - `.github/workflows/ci.yml` runs ruff check, ruff format --check, pytest, web lint and typecheck. `deploy.yml` (Heroku container push on main) is not gated on CI.
 - No frontend tests.
 
@@ -66,8 +68,9 @@ Heroku container registry via `.github/workflows/deploy.yml` (api + web). `Caddy
 - **UUID PKs** on every entity.
 - **Soft delete** everywhere (`deleted_at`; `crud.py` sets it instead of deleting). **Cascade soft delete exists**: `crud.remove()` recurses Campaign → CampaignInfluencer → Deliverable/Post/Metric/Insight; `crud.restore()` reverses it.
 - **Generic metric table** — all measurements in `Metric` (name/value/source/scope). No per-entity metric columns.
-- **Manual overrides always win** over `instagram` / `calculated` metrics in the metric engine.
-- **`source`** tracks origin: `manual`, `instagram`, `youtube`, `calculated`, etc.
+- **Manual overrides always win.** Precedence is manual > `instagram_api` > scrape/other > `calculated`, via `metric_engine.pick()`; use it instead of ad-hoc "manual or newest".
+- **`source`** tracks origin: `manual`, `instagram` (instagrapi scrape), `instagram_api` (creator-authorized Graph API, shown as "Verified"; users cannot create it via `/metrics`), `youtube`, `calculated`, etc.
+- **Instagram tokens** live Fernet-encrypted in `instagram_connections.access_token_enc` (`INSTAGRAM_TOKEN_KEY`, comma-separated for rotation). Never log or return them.
 - **Two engagement rates** — `engagement_rate` (÷ followers) and `engagement_rate_reach` (÷ views); both include shares in the numerator.
 - **Derived metrics** (ER, CPV, CPM, CPA, ROAS) stored as `source=calculated`, upserted in place.
 

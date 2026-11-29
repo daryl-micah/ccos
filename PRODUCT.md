@@ -987,6 +987,23 @@ Phased rollout so teams never have to abandon their current workflow.
 
 Running log of scope decisions made during development.
 
+## 2026-11-29
+
+* **Official Instagram API; instagrapi becomes the fallback** — Creators
+  connect their own Business/Creator account through Instagram API with
+  Instagram Login (scopes `instagram_business_basic`,
+  `instagram_business_manage_insights`) via a single-use, 7-day connect link
+  that needs no CCOS login. Insights land as `source=instagram_api` and show
+  a "Verified" badge. Precedence is now **manual > instagram_api > scrape >
+  calculated** (`metric_engine.pick`), and a post synced by both sources
+  counts once in CI KPIs. Tokens are Fernet-encrypted (`INSTAGRAM_TOKEN_KEY`,
+  MultiFernet for rotation; losing every key loses every connection). Ships
+  dark behind `INSTAGRAM_OFFICIAL_ENABLED`; `INSTAGRAM_SCRAPE_FALLBACK_ENABLED`
+  keeps scraping unconnected creators until coverage is good enough to drop
+  it. Business Discovery, audience demographics, webhooks and paging past the
+  latest 50 media are out for now. Stories are stored only when they match a
+  pending STORY deliverable.
+
 ## 2026-07-29
 
 * **Campaign ownership is a filter, not an access boundary** — Campaigns now
