@@ -104,9 +104,7 @@ FastAPI Backend
         ↓
 PostgreSQL
         ↓
-Redis
-        ↓
-Celery Workers
+In-process jobs (Heroku Scheduler via app.cli)
         ↓
 Instagram + YouTube collectors
 ```
@@ -202,57 +200,32 @@ Relational structure fits campaigns and metrics.
 
 ---
 
-## Cache
-
-### Redis
-
-Used for:
-
-* Celery queue
-* Session cache
-* Job status
-
----
-
 ## Background Processing
 
-### Celery
-
-Responsible for:
-
-* Daily metric collection.
-* Historical snapshots.
-* Data refresh jobs.
+In-process async jobs (`apps/api/app/tasks.py`), run from the CLI
+(`python -m app.cli ...`) by Heroku Scheduler, or via FastAPI
+`BackgroundTasks` for "Sync Now". No Redis, no Celery, no queue. (Supersedes
+the original Redis/Celery plan.)
 
 ---
 
 ## Authentication
 
-### Better Auth
+### Clerk
 
-Reason:
-
-Modern TypeScript-first auth.
+Clerk session JWTs verified in FastAPI (`core/auth.py`); Clerk Organizations
+are the tenant (`org_id` on every row). (Supersedes the original Better Auth
+plan.)
 
 ---
 
 ## Deployment
 
-Frontend:
-
-* Vercel
-
-Backend:
-
-* Railway
-
-Database:
-
-* Neon Postgres
-
-Redis:
-
-* Upstash
+Frontend and backend: Heroku, container images pushed by
+`.github/workflows/deploy.yml`. Database: Heroku Postgres. A Docker Compose +
+Caddy setup for a self-hosted droplet is still in the repo (`Caddyfile`,
+`docker-compose.yml`); not confirmed as in use. (Supersedes Vercel / Railway /
+Neon / Upstash.)
 
 ---
 
@@ -722,7 +695,7 @@ Reduce manual effort.
 
 Technology:
 
-Instaloader
+instagrapi (replaced the original Instaloader plan)
 
 Collected:
 
@@ -1242,7 +1215,7 @@ audit, addressing daily-operations gaps:
   category, and campaign; flags repeat-collaboration candidates. Frontend
   Analytics page with highlight cards + ranking tables.
 * **Full-stack Docker** — Dockerfiles for backend + frontend and a
-  docker-compose that runs db + redis + api + web. (Web image build is
+  docker-compose that runs db + api + web (originally also redis; superseded). (Web image build is
   network-bound on first native-binary pull; verification deferred.)
 * **Instagram requires login (Phase 3)** — collector uses **instagrapi**
   (switched from Instaloader, whose password login Instagram blocks with
@@ -1293,8 +1266,8 @@ audit, addressing daily-operations gaps:
   followers). Shown side by side as "ER (followers)" and "ER (reach)" at
   both post and influencer level. Reach-ER is only available where Instagram
   exposes a view count (videos/reels), not photos.
-* **Historical tracking shipped (Phase 5)** — Celery worker + beat
-  (daily Instagram snapshot at 03:00 UTC) and a recompute task; a trends
+* **Historical tracking shipped (Phase 5)** — (superseded: Celery/beat replaced by
+  Heroku Scheduler running `app.cli`) daily Instagram snapshot and a recompute task; a trends
   endpoint powers a growth-over-time chart on the influencer page. Metrics
   generalized to optionally scope to an influencer (snapshot store).
 * **AI insights via Groq (Phase 8)** — Natural-language insights and
@@ -1302,8 +1275,8 @@ audit, addressing daily-operations gaps:
   the user), default model `llama-3.3-70b-versatile`, configured via
   `GROQ_API_KEY`. Disabled with a clear message when no key is set.
 * **Architecture decision** — Keep FastAPI as the core backend (Instagram
-  via Instaloader and Celery are Python-only). A Next.js BFF + Better Auth
-  was considered and deferred; revisit when adding auth.
+  collection is Python-only). A Next.js BFF + Better Auth was considered and
+  deferred; superseded: Clerk auth plus a Next BFF proxy shipped.
 * **Brand palette revised (2026-06-19)** — blues with warm accents
   (replaces the earlier warm neutrals, then a brief soft-green trial):
   * Sky `#8ecae6` — secondary surfaces, badges, active nav pill
@@ -1339,6 +1312,11 @@ audit, addressing daily-operations gaps:
   `source=calculated` row per rate per post; a manually-entered rate override
   always wins. The CI-level engine (`compute_derived`) likewise adds
   `avg_shares` to its `engagement_rate` numerator for consistency.
+* **Docs refreshed to the shipped stack (2026-11-29)** — Current stack is
+  Clerk auth + org tenancy, in-process jobs run by Heroku Scheduler
+  (`app.cli`), Heroku container deploy, instagrapi. Earlier entries and
+  sections naming Redis, Celery, Better Auth, Vercel, Railway or Instaloader
+  are superseded.
 
 ---
 
@@ -1408,4 +1386,3 @@ With:
 * historical knowledge
 * automated analytics
 * AI-assisted decisions
-

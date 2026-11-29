@@ -74,7 +74,7 @@ and **Performance Intelligence** — with automation layered on top.
   username/password; only the session is persisted, never the password) and
   sync profile stats. Adding an Instagram post link auto-fetches its likes,
   comments, and views.
-- **Historical tracking** — a Celery beat job snapshots Instagram profiles
+- **Historical tracking** — a Heroku Scheduler job (`python -m app.cli snapshot`) snapshots Instagram profiles
   daily; an influencer's growth-over-time chart is driven by a trends endpoint.
 - **AI layer (Groq)** — natural-language insights and budget recommendations
   ("ROAS consistently above campaign average", "shift budget toward Bangalore").

@@ -5,75 +5,82 @@
 Monorepo (`pnpm@11.1.1` workspaces). Two apps, no shared packages yet:
 
 - `apps/api/` — FastAPI · async SQLAlchemy 2.0 + asyncpg · Alembic · Python 3.12 (`uv`)
-- `apps/web/` — Next.js 16 (App Router) · TypeScript (strict) · Tailwind v4 · TanStack Table · Recharts
+- `apps/web/` — Next.js 16 (App Router) · TypeScript (strict) · Tailwind v4 · TanStack Table · Recharts · Clerk
 
-No tests exist anywhere (0% coverage). No authentication — all endpoints public.
+## Auth & tenancy
+
+- Clerk session JWT, verified in `apps/api/app/core/auth.py`. `Depends(get_tenant)` yields `Tenant(user_id, org_id, org_role)`; users must have an active Clerk Organization.
+- Every row carries `org_id` (`OrgScopedMixin`). Every route/query must filter by `tenant.org_id`; another org's row is a 404.
+- Browser calls go through the Next BFF `apps/web/src/app/api/v1/[...path]/route.ts`, which attaches the Clerk token and proxies to the API.
+- `core/clerk.py` is a small Clerk Backend API client (`set_public_metadata`, `is_org_member`).
 
 ## Quick start (local dev)
 
 ```bash
-# Infra (Postgres :5433)
-docker compose up -d postgres
-
-# Backend
-cd apps/api
-cp .env.example .env
-uv sync
+docker compose up -d postgres                  # Postgres :5433
+cd apps/api && cp .env.example .env && uv sync
 uv run alembic upgrade head
 uv run uvicorn app.main:app --reload          # localhost:8000/docs
-
-# Frontend (root or apps/web)
-pnpm install
-pnpm dev:web                                   # localhost:3000
+pnpm install && pnpm dev:web                   # localhost:3000
 ```
 
 ## Commands
 
 | Action | Command |
 |---|---|
-| Frontend dev | `pnpm --filter @ccos/web dev` (alias: `pnpm dev:web`) |
-| Frontend lint | `pnpm --filter @ccos/web lint` (eslint, no typecheck script exists) |
+| Frontend dev | `pnpm dev:web` |
+| Frontend lint / typecheck | `pnpm --filter @ccos/web lint` / `pnpm --filter @ccos/web typecheck` |
 | Frontend build | `pnpm build:web` |
-| Backend lint | `cd apps/api && uv run ruff check .` |
-| Backend format | `cd apps/api && uv run ruff format .` |
-| Backend test (none exist) | `cd apps/api && uv run pytest` |
-| Backend migration | `cd apps/api && uv run alembic upgrade head` |
+| Backend lint / format | `cd apps/api && uv run ruff check .` / `uv run ruff format .` |
+| Backend tests | `cd apps/api && uv run pytest` (needs `docker compose up -d postgres`) |
+| Migration | `cd apps/api && uv run alembic upgrade head` |
 | Docker full stack | `docker compose up -d` |
-| Instagram snapshot (manual) | `cd apps/api && uv run python -m app.cli snapshot` |
-| Recompute metrics (manual) | `cd apps/api && uv run python -m app.cli recompute-metrics` |
+
+CLI jobs (`cd apps/api && uv run python -m app.cli <cmd>`), run daily by Heroku Scheduler:
+`snapshot` (Instagram, all orgs), `youtube-snapshot`, `recompute-metrics`, `list-pending`, `approve <clerk_user_id>`.
+
+## Tests & CI
+
+- `apps/api/tests/` run against real Postgres: DB `ccos_test` (override with `TEST_DATABASE_URL`), created and migrated with Alembic once per session, truncated between tests. `conftest.py` overrides `get_db`/`get_tenant` (`as_org(ORG_B)` switches tenant). Monkeypatch `clerk.is_org_member` and Instagram fetches; never hit the network.
+- `.github/workflows/ci.yml` runs ruff check, ruff format --check, pytest, web lint and typecheck. `deploy.yml` (Heroku container push on main) is not gated on CI.
+- No frontend tests.
+
+## Deploy
+
+Heroku container registry via `.github/workflows/deploy.yml` (api + web). `Caddyfile` / `docker-compose.yml` describe a self-hosted droplet setup; unconfirmed whether still used.
 
 ## Quirks & gotchas
 
 - **Postgres on host :5433** (container maps :5433→:5432). Use `POSTGRES_USER/PASSWORD/DB=ccos`.
 - **`pnpm verifyDepsBeforeRun: false`** — set in `pnpm-workspace.yaml` and `.npmrc` because pnpm 11's pre-run install check aborts on the native-build approval gate.
-- **Docker web build** sets `NEXT_ISOLATED_BUILD=1` — this tells `next.config.ts` to skip looking for a monorepo root above `apps/web/`.
+- **Docker web build** sets `NEXT_ISOLATED_BUILD=1` — `next.config.ts` then skips looking for a monorepo root above `apps/web/`.
 - **Settings cached at import time** via `@lru_cache` — reload the server to pick up `.env` changes.
-- **`get_db` dependency** in `database.py` guards `commit()`/`rollback()` with `session.is_active` checks, but does not use `session.begin()`. Be careful not to double-commit when adding transaction logic.
-- **Background job functions (`app/tasks.py`) create their own engine/session** — each calls `create_async_engine()` and disposes it in `finally`, since they can run outside request scope (via `BackgroundTasks` or `app.cli`). Do not reuse the app's global engine there.
-- **Python 3.12 only** — enforced by `.python-version` and `pyproject.toml`.
-- **`ruff` ignores B008** — FastAPI idiomatically uses `Depends()`/`Query()` as function defaults, which B008 would flag.
+- **`get_db`** guards `commit()`/`rollback()` with `session.is_active`, no `session.begin()`. Don't double-commit.
+- **Jobs (`app/tasks.py`) own their engine** (`_engine_session()`), disposed in `finally`; they run outside request scope. Use one short session per influencer/CI so a failure can't poison the batch; never touch ORM objects after a rollback.
+- **`collect-now` cooldown** is an in-process dict (5 min per org), per dyno.
+- **Python 3.12 only** — `.python-version` and `pyproject.toml`.
+- **`ruff` ignores B008** (FastAPI `Depends()`/`Query()` defaults).
 
 ## Design conventions
 
 - **UUID PKs** on every entity.
-- **Soft delete** everywhere (`deleted_at` column in `base.py`; `crud.py` sets `deleted_at=func.now()` instead of deleting). **No cascade soft delete** — `crud.remove()` handles this via explicit recursion for Campaign → CampaignInfluencer → Deliverable/Post/Metric/Insight.
-- **Generic metric table** — all measurements stored in `Metric` (name/value/source/scope). No per-entity metric columns.
-- **Manual overrides always win** — `source=manual` metrics take precedence over `source=instagram` or `source=calculated` in the metric engine.
-- **`source` field** tracks origin: `manual`, `instagram`, `youtube`, `calculated`, etc.
-- **Two engagement rates** — `engagement_rate` (÷ followers) and `engagement_rate_reach` (÷ views). Both include shares in numerator (Instagram API omits shares).
+- **Soft delete** everywhere (`deleted_at`; `crud.py` sets it instead of deleting). **Cascade soft delete exists**: `crud.remove()` recurses Campaign → CampaignInfluencer → Deliverable/Post/Metric/Insight; `crud.restore()` reverses it.
+- **Generic metric table** — all measurements in `Metric` (name/value/source/scope). No per-entity metric columns.
+- **Manual overrides always win** over `instagram` / `calculated` metrics in the metric engine.
+- **`source`** tracks origin: `manual`, `instagram`, `youtube`, `calculated`, etc.
+- **Two engagement rates** — `engagement_rate` (÷ followers) and `engagement_rate_reach` (÷ views); both include shares in the numerator.
 - **Derived metrics** (ER, CPV, CPM, CPA, ROAS) stored as `source=calculated`, upserted in place.
 
-## Known bugs (check before editing)
+## Known bugs (re-verified; check before editing)
 
-Still outstanding from the audit (not yet fixed):
-- Uncaught promise rejections on delete handlers (3 locations in `apps/web/src/app/`)
-- Instagram login error swallowed (`apps/api/app/services/instagram.py:188-207`)
-- `undefined as T` in `api.ts:56` on 204 responses
-- Empty-string filters stripped from query params (`apps/web/src/lib/api.ts:61-62`)
-- Stale background-job engine sessions (`apps/api/app/tasks.py`)
+- Instagram sessionid login failure is swallowed when a username/password fallback exists (`apps/api/app/services/instagram.py`, `_login_from_env`).
+- `undefined as T` on 204 responses (`apps/web/src/lib/api.ts`).
+- Empty-string filters stripped from query params (`apps/web/src/lib/api.ts`, `qs`).
 
-## Existing instruction files
+Fixed since the last audit: delete-handler rejections (all have try/catch), stale job sessions (per-row sessions).
 
-- `apps/web/AGENTS.md` — Next.js version note (17 bytes, stub only).
-- `apps/web/CLAUDE.md` — Behavioral guidelines (generic, not repo-specific).
-- `PRODUCT.md` — Full product spec, roadmap, running decisions log.
+## Other instruction files
+
+- `apps/web/AGENTS.md` — Next.js version note.
+- `apps/web/CLAUDE.md` — generic behavioral guidelines.
+- `PRODUCT.md` — product spec, roadmap, decisions log.
