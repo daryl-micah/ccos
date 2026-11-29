@@ -21,6 +21,7 @@ import { Modal } from "@/components/ui/modal";
 import { InstagramCard } from "@/components/influencers/instagram-card";
 import { InfluencerForm } from "@/components/influencers/influencer-form";
 import { YouTubeCard } from "@/components/influencers/youtube-card";
+import { TaxCard } from "@/components/influencers/tax-card";
 import {
   Table,
   TableBody,
@@ -206,6 +207,7 @@ export default function InfluencerDetailPage({
           youtubeChannel={influencer.youtube_channel ?? influencer.youtube_channel_id}
           initialMetrics={ytMetrics}
         />
+        <TaxCard influencer={influencer} onUpdated={setInfluencer} />
       </div>
 
       <Modal

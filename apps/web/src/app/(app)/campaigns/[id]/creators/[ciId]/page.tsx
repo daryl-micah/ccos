@@ -41,6 +41,7 @@ import { PostForm } from "@/components/creators/post-form";
 import { PostMetricForm } from "@/components/creators/post-metric-form";
 import { DerivedKpis } from "@/components/creators/derived-kpis";
 import { ResultsForm } from "@/components/creators/results-form";
+import { PaymentsCard } from "@/components/creators/payments-card";
 import { EditCreatorForm } from "@/components/campaigns/edit-creator-form";
 
 export default function CreatorDetailPage({
@@ -256,6 +257,9 @@ export default function CreatorDetailPage({
             {ci.remarks}
           </p>
         ) : null}
+
+        {/* Remount on cost edits so agreed/pending re-derive. */}
+        <PaymentsCard key={String(ci.cost)} campaignInfluencerId={ciId} />
 
         <DerivedKpis metrics={metrics} />
 

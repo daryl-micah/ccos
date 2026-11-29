@@ -11,12 +11,20 @@ import type {
   CreatorRanking,
   Deliverable,
   GroupRanking,
+  CiPaymentStatus,
   Influencer,
+  InfluencerTaxUpdate,
   InstagramStatus,
   InstagramSyncResult,
   Metric,
+  Payment,
+  PaymentInput,
+  PaymentKind,
+  PaymentSummary,
+  PendingPayouts,
   Post,
   PostMetricsResult,
+  TdsSuggestion,
   Trends,
   YouTubeStatus,
   YouTubeSyncResult,
@@ -163,6 +171,32 @@ export const api = {
         request<Trends>(
           `/influencers/${id}/trends${qs({ days, source })}`,
         ),
+      /** Set PAN (only last 4 kept server-side), verification and GSTIN. Admin. */
+      updateTax: (id: string, data: InfluencerTaxUpdate) =>
+        request<Influencer>(`/influencers/${id}/tax`, {
+          method: "PATCH",
+          body: JSON.stringify(data),
+        }),
+    },
+  ),
+  // Ledger only: rows/writes need an org admin (403 otherwise); totals don't.
+  // `remove` is a 204 with no body, so callers never read its result.
+  payments: Object.assign(
+    resource<Payment, PaymentInput, PaymentInput>("payments"),
+    {
+      summary: (params: { fy?: string; influencer_id?: string } = {}) =>
+        request<PaymentSummary>(`/payments/summary${qs(params)}`),
+      ciStatus: (params: {
+        campaign_id?: string;
+        campaign_influencer_id?: string;
+      }) => request<CiPaymentStatus[]>(`/payments/ci-status${qs(params)}`),
+      tdsSuggestion: (params: {
+        campaign_influencer_id: string;
+        amount: string;
+        paid_on?: string;
+        kind?: PaymentKind;
+        payment_id?: string;
+      }) => request<TdsSuggestion>(`/payments/tds-suggestion${qs(params)}`),
     },
   ),
   campaignInfluencers: Object.assign(
@@ -214,6 +248,8 @@ export const api = {
       request<GroupRanking[]>(`/analytics/categories${qs({ owner })}`),
     campaigns: (owner?: string) =>
       request<CampaignRanking[]>(`/analytics/campaigns${qs({ owner })}`),
+    pendingPayouts: (owner?: string) =>
+      request<PendingPayouts>(`/analytics/pending-payouts${qs({ owner })}`),
   },
   ai: {
     status: () => request<AIStatus>("/ai/status"),
@@ -241,6 +277,30 @@ export const api = {
       `${BASE_URL}/export/campaigns/${campaignId}/posts`,
     /** Overall campaigns tracker Excel (all campaigns). */
     exportTrackerUrl: () => `${BASE_URL}/export/tracker`,
+    /**
+     * Download the accountant CSV for a FY (e.g. "2025-26"). Fetched (not a
+     * bare link) so a 403/422 surfaces as an error instead of a broken file.
+     */
+    downloadPaymentsCsv: async (fy: string): Promise<void> => {
+      const res = await fetch(`${BASE_URL}/export/payments.csv${qs({ fy })}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        let detail = res.statusText;
+        try {
+          detail = (await res.json()).detail ?? detail;
+        } catch {
+          // ignore
+        }
+        throw new ApiError(res.status, detail);
+      }
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `payments-FY-${fy}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    },
     /** Upload a CSV/Excel file to bulk-create influencers. */
     importInfluencers: async (file: File): Promise<ImportResult> => {
       const body = new FormData();

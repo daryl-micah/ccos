@@ -32,6 +32,7 @@ import { Modal } from "@/components/ui/modal";
 import { AddCreatorForm } from "@/components/campaigns/add-creator-form";
 import { EditCreatorForm } from "@/components/campaigns/edit-creator-form";
 import { RosterImportModal } from "@/components/campaigns/roster-import";
+import { PaymentsSection } from "@/components/campaigns/payments-section";
 
 export default function CampaignDetailPage({
   params,
@@ -453,6 +454,12 @@ export default function CampaignDetailPage({
             )}
           </CardContent>
         </Card>
+
+        {/* Remount when creators or their costs change so totals re-derive. */}
+        <PaymentsSection
+          key={links.map((l) => `${l.id}:${l.cost}`).join(",")}
+          campaignId={id}
+        />
 
         {/* Live posts across all creators */}
         <Card>
