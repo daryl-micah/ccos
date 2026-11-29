@@ -6,6 +6,10 @@ const isPublicRoute = createRouteMatcher([
   "/sign-up(.*)",
   "/privacy-policy",
   "/terms-of-service",
+  // Client report share links: anonymous by design (token-gated, see
+  // apps/api/app/api/routes/public_reports.py).
+  "/r/(.*)",
+  "/api/v1/public/reports/(.*)",
 ]);
 
 // The marketing landing page. Public, but signed-in users are sent straight
