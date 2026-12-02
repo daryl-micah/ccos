@@ -79,11 +79,10 @@ Heroku container registry via `.github/workflows/deploy.yml` (api + web). `Caddy
 
 ## Known bugs (re-verified; check before editing)
 
-- Instagram sessionid login failure is swallowed when a username/password fallback exists (`apps/api/app/services/instagram.py`, `_login_from_env`).
 - `undefined as T` on 204 responses (`apps/web/src/lib/api.ts`).
 - Empty-string filters stripped from query params (`apps/web/src/lib/api.ts`, `qs`).
 
-Fixed since the last audit: delete-handler rejections (all have try/catch), stale job sessions (per-row sessions).
+Fixed since the last audit: delete-handler rejections (all have try/catch), stale job sessions (per-row sessions), swallowed Instagram sessionid login error.
 
 ## Other instruction files
 
