@@ -1,6 +1,6 @@
 name: Deploy
 
-# On every push to main, build both app images and release them via Heroku's
+# After CI succeeds on a push to main, build both app images and release them via Heroku's
 # Container Registry. Requires repo secrets:
 #   HEROKU_API_KEY        - from `heroku authorizations:create`
 #   CLERK_PUBLISHABLE_KEY - NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY, baked into the
@@ -9,17 +9,23 @@ name: Deploy
 #
 # HEROKU_API_KEY in the environment authenticates the CLI non-interactively.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch: {}
 
 jobs:
   deploy-api:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     env:
       HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # empty on workflow_dispatch -> default ref
+          ref: ${{ github.event.workflow_run.head_sha }}
       - name: Install Heroku CLI
         run: curl https://cli-assets.heroku.com/install.sh | sh
       - name: Push and release ccos-api
@@ -30,11 +36,15 @@ jobs:
           heroku container:release web -a ccos-api
 
   deploy-web:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     env:
       HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # empty on workflow_dispatch -> default ref
+          ref: ${{ github.event.workflow_run.head_sha }}
       - name: Install Heroku CLI
         run: curl https://cli-assets.heroku.com/install.sh | sh
       - name: Push and release ccos-web
