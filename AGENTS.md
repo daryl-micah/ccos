@@ -45,7 +45,7 @@ Official Instagram API jobs (no-ops unless `INSTAGRAM_OFFICIAL_ENABLED`): `insta
 ## Tests & CI
 
 - `apps/api/tests/` run against real Postgres: DB `ccos_test` (override with `TEST_DATABASE_URL`), created and migrated with Alembic once per session, truncated between tests. `conftest.py` overrides `get_db`/`get_tenant` (`as_org(ORG_B)` switches tenant). Monkeypatch `clerk.is_org_member` and Instagram fetches; mock Graph by monkeypatching `instagram_api.http_client` with an `httpx.MockTransport` (`tests/test_instagram_api.py`); never hit the network.
-- `.github/workflows/ci.yml` runs ruff check, ruff format --check, pytest, web lint and typecheck. `deploy.yml` (Heroku container push on main) is not gated on CI.
+- `.github/workflows/ci.yml` runs ruff check, ruff format --check, pytest, web lint and typecheck. `deploy.yml` (Heroku container push) runs via `workflow_run` only after CI succeeds on a push to main; manual `workflow_dispatch` skips that check.
 - No frontend tests.
 
 ## Deploy

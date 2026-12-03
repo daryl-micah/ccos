@@ -97,9 +97,9 @@ async def test_org_b_blocked_on_org_a_child_rows(client, as_org, world, key, rou
         assert (await client.get(url)).status_code == 404
     assert (await client.patch(url, json=patch)).status_code == 404
     assert (await client.delete(url)).status_code == 404
-    # Org A still has it, untouched.
+    # Org A still has it (metrics also lists the calculated rows the manual one triggers).
     as_org(ORG_A)
-    assert [r["id"] for r in (await client.get(f"{API}/{route}")).json()] == [row["id"]]
+    assert row["id"] in [r["id"] for r in (await client.get(f"{API}/{route}")).json()]
 
 
 # POST path -> body builder; every referenced parent belongs to org A.

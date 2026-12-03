@@ -23,6 +23,8 @@ class _DropShareTokens(logging.Filter):
 
 
 logging.getLogger("uvicorn.access").addFilter(_DropShareTokens())
+# httpx logs full request URLs at INFO; Graph calls carry access_token/client_secret there.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 app = FastAPI(
     title="CCOS API",
