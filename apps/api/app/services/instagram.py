@@ -12,6 +12,7 @@ as the Phase 5 history. Manual overrides always win.
 """
 
 import json
+import logging
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -22,6 +23,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import CampaignInfluencer, Influencer, Metric, Post
 from app.models.enums import MetricSource
+
+logger = logging.getLogger(__name__)
 
 # Average over a wider window so per-post averages are stable and closer to
 # what tools like HypeAuditor report (they sample ~30 posts).
@@ -189,7 +192,20 @@ def _login_from_env(client) -> str:
             sessionid_error = exc
 
     if settings.instagram_username and settings.instagram_password:
-        client.login(settings.instagram_username, settings.instagram_password)
+        if sessionid_error is not None:
+            logger.warning(
+                "Instagram sessionid login failed; falling back to username/password: %r",
+                sessionid_error,
+            )
+        try:
+            client.login(settings.instagram_username, settings.instagram_password)
+        except Exception as exc:  # noqa: BLE001
+            if sessionid_error is None:
+                raise
+            raise NotConnectedError(
+                f"Instagram login failed: sessionid login failed ({sessionid_error}); "
+                f"username/password login also failed ({exc})."
+            ) from sessionid_error
         return settings.instagram_username
 
     if sessionid_error is not None:
