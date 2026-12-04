@@ -77,12 +77,11 @@ Heroku container registry via `.github/workflows/deploy.yml` (api + web). `Caddy
 - **Payments are a ledger, not Metric.** The rule: "what happened" (views, ER) goes in `Metric`; "who owes or paid whom, and when" goes in `payments` (one row per instalment). `CampaignInfluencer.cost` stays the agreed fee. Payment status and FY totals are derived at query time and never stored. The FY runs Apr-Mar and uses `paid_on`. A `paid` row can't be deleted: set it to `cancelled`. Money is `Decimal` end to end, and JSON carries it as strings.
 - **PAN: only the last 4 chars are stored** (`pan_last4`, `pan_status`). The full PAN is checked in the route and then thrown away. Never log it or echo it. TDS (`services/tds.py`) is only a suggestion: its rates and thresholds come from `Settings` (`TDS_*` env vars), they need a CA's sign-off, and a manual `tds_amount` always wins.
 
-## Known bugs (re-verified; check before editing)
+## Known bugs
 
-- `undefined as T` on 204 responses (`apps/web/src/lib/api.ts`).
-- Empty-string filters stripped from query params (`apps/web/src/lib/api.ts`, `qs`).
+None currently known.
 
-Fixed since the last audit: delete-handler rejections (all have try/catch), stale job sessions (per-row sessions), swallowed Instagram sessionid login error.
+Fixed since the last audit: delete-handler rejections (all have try/catch), stale job sessions (per-row sessions), swallowed Instagram sessionid login error, `undefined as T` on 204 (now `requestVoid`). `qs` dropping "" is intentional ("" = no filter).
 
 ## Other instruction files
 

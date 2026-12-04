@@ -49,10 +49,10 @@ class ApiError extends Error {
   }
 }
 
-async function request<T>(
+async function fetchOk(
   path: string,
   options: RequestInit = {},
-): Promise<T> {
+): Promise<Response> {
   const res = await fetch(`${BASE_URL}${path}`, {
     ...options,
     headers: {
@@ -73,10 +73,19 @@ async function request<T>(
     throw new ApiError(res.status, detail);
   }
 
-  if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
+  return res;
 }
 
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  return (await fetchOk(path, options)).json() as Promise<T>;
+}
+
+/** For 204 No Content endpoints (DELETE): there is no body to parse. */
+async function requestVoid(path: string, options: RequestInit = {}): Promise<void> {
+  await fetchOk(path, options);
+}
+
+// Empty strings are dropped on purpose: "" means "no filter" (e.g. `?owner=` in the URL = all owners).
 function qs(params: Record<string, string | number | undefined | null>): string {
   const entries = Object.entries(params).filter(
     ([, v]) => v !== undefined && v !== null && v !== "",
@@ -101,7 +110,7 @@ function resource<T, C, U>(name: string) {
         body: JSON.stringify(data),
       }),
     remove: (id: string) =>
-      request<void>(`/${name}/${id}`, { method: "DELETE" }),
+      requestVoid(`/${name}/${id}`, { method: "DELETE" }),
   };
 }
 
@@ -276,7 +285,7 @@ export const api = {
         body: JSON.stringify({ influencer_id: influencerId }),
       }),
     disconnect: (id: string) =>
-      request<void>(`/instagram/connections/${id}`, { method: "DELETE" }),
+      requestVoid(`/instagram/connections/${id}`, { method: "DELETE" }),
   },
   youtube: {
     status: () => request<YouTubeStatus>("/youtube/status"),
@@ -376,7 +385,7 @@ export const api = {
       }),
     /** 204: resolves to undefined. */
     revoke: (linkId: string) =>
-      request<void>(`/share-links/${linkId}`, { method: "DELETE" }),
+      requestVoid(`/share-links/${linkId}`, { method: "DELETE" }),
   },
   // Anonymous share-link viewer. Plain fetch, not request(): callers branch on
   // 401 (PIN) / 404 / 429 rather than catching ApiError.
@@ -399,7 +408,7 @@ export const api = {
     connectUrl: () =>
       request<{ auth_url: string }>("/integrations/google/connect"),
     disconnect: () =>
-      request<void>("/integrations/google", { method: "DELETE" }),
+      requestVoid("/integrations/google", { method: "DELETE" }),
   },
   sheets: {
     /** The caller's synced sheet for this export, or null if never pushed. */
