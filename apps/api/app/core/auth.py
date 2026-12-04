@@ -21,7 +21,10 @@ from app.core.config import settings
 _JWKS_TTL_SECONDS = 3600
 
 _jwks_cache: dict[str, PyJWK] = {}
-_jwks_fetched_at: float = 0.0
+_jwks_fetched_at: float = float("-inf")
+# shortcut: per-process, so junk kids can cost one fetch per dyno per window;
+# upgrade to a shared limiter if that matters.
+_JWKS_MIN_REFETCH_SECONDS = 60
 
 
 async def _refresh_jwks() -> None:
@@ -42,7 +45,8 @@ async def _refresh_jwks() -> None:
 
 async def _get_signing_key(kid: str) -> PyJWK:
     """Return the JWK for ``kid``, refreshing the cache on a miss or TTL expiry."""
-    if kid not in _jwks_cache or time.monotonic() - _jwks_fetched_at > _JWKS_TTL_SECONDS:
+    age = time.monotonic() - _jwks_fetched_at
+    if age > _JWKS_TTL_SECONDS or (kid not in _jwks_cache and age > _JWKS_MIN_REFETCH_SECONDS):
         await _refresh_jwks()
 
     if kid not in _jwks_cache:
