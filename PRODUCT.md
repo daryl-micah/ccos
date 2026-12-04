@@ -987,6 +987,13 @@ Phased rollout so teams never have to abandon their current workflow.
 
 Running log of scope decisions made during development.
 
+## 2026-12-03
+
+* **Deploy is gated on CI** — `deploy.yml` now triggers on `workflow_run` of
+  the CI workflow instead of every push to main, and deploys only when CI
+  concluded `success` for a push. Manual `workflow_dispatch` still deploys
+  without that check.
+
 ## 2026-11-29
 
 * **Official Instagram API; instagrapi becomes the fallback** — Creators
@@ -1003,6 +1010,41 @@ Running log of scope decisions made during development.
   it. Business Discovery, audience demographics, webhooks and paging past the
   latest 50 media are out for now. Stories are stored only when they match a
   pending STORY deliverable.
+
+* **Client report link** — A campaign owner can create, list and revoke share
+  links that serve a live, read-only report at `/r/<token>` with no CCOS
+  login. The public API returns an allowlisted report by token, with an
+  optional PIN, per-link lockout, a per-IP rate limit and
+  no-store/noindex/no-referrer headers. Tokens and PINs are stored hashed.
+  Only `/api/v1/public/reports/<token>` skips the Clerk token in the BFF. The
+  org name and logo come from Clerk with a 10 min cache.
+
+* **Creator payments ledger** — Payments are ledger rows, not `Metric`: one
+  row per instalment with amount, TDS, status, dates, mode and references.
+  `CampaignInfluencer.cost` stays the agreed fee; status and FY totals
+  (Apr-Mar, by `paid_on`) are derived at query time. Writes, rows, TDS
+  suggestions and the payments CSV are admin-only (`require_admin`); members
+  see totals. A `paid` row can't be deleted, only set to `cancelled`. Only
+  PAN last 4 plus a status are stored. TDS is a config-driven suggestion
+  (`TDS_*` env vars) labelled "verify with your CA", and a manual
+  `tds_amount` wins. Soft delete and restore of a campaign creator cascade to
+  its payments.
+
+* **CSV export and Google Sheets push (plan 06.A)** — Creators, posts, POA
+  and tracker exports now share one row layer, so Excel, CSV
+  (`?format=csv`, UTF-8 BOM, formula-escaped cells) and Sheets render the
+  same table; xlsx output is unchanged. "Export to Sheet" pushes via per-user
+  Google OAuth with only the `drive.file` scope; the refresh token is
+  Fernet-encrypted (`GOOGLE_TOKEN_KEY`). The first push creates the
+  spreadsheet and a re-sync clears and rewrites one tab only. The feature is
+  hidden while any `GOOGLE_*` setting is blank. This is a one-way push; sync
+  back into CCOS is not built.
+
+* **Creator scorecard with rebook verdict** — `GET
+  /analytics/creators/{id}/scorecard` returns cross-campaign totals, both
+  engagement rates, on-time delivery, org medians and a verdict
+  (yes/maybe/no/insufficient_data) with reasons. It is shown on the
+  influencer page and exportable as xlsx.
 
 ## 2026-07-29
 

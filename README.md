@@ -199,8 +199,10 @@ docker compose up -d   # postgres + api + web + caddy
 
 ## Project status
 
-Phases 1–8 of the roadmap are built: spreadsheet replacement, the metric
-engine, the Instagram module, historical tracking, analytics, Excel reports,
-and the Groq-powered AI layer. The YouTube collector and deeper Google Sheets
-sync remain on the roadmap. See [PRODUCT.md](PRODUCT.md) for the full phased
+Phases 1–6 and 8 of the roadmap are built: spreadsheet replacement, the metric
+engine, the Instagram and YouTube collectors, historical tracking, analytics,
+Excel reports, and the Groq-powered AI layer. Also shipped: client report
+links, a creator payments ledger, CSV export and one-way Google Sheets push.
+Not built yet: monthly reports (Phase 7) and Sheets → CCOS / two-way sync.
+See [PRODUCT.md](PRODUCT.md) for the full phased
 plan and the dated decisions log.
