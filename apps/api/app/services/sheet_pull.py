@@ -87,7 +87,10 @@ async def pull(
         row = rows[-1]  # duplicated id: last row wins
         counts["unmatched"] += len(rows) - 1
         for col, name in cols.items():
-            value = _number(row[col]) if len(row) > col else None
+            cell = row[col] if len(row) > col else None
+            if cell is None or str(cell).strip() == "":
+                continue  # blank = no opinion, not an error
+            value = _number(cell)
             if value is None:
                 counts["skipped_invalid"] += 1
                 continue

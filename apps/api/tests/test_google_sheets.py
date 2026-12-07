@@ -281,7 +281,7 @@ async def test_pull_updates_metrics_and_recomputes(client, db, google):
     _pull_reply(google, sheet)
     r = await client.post(f"{API}/export/sheets/poa/{camp.id}/pull")
     assert r.status_code == 200, r.text
-    assert r.json() == {"updated": 2, "skipped_manual": 0, "skipped_invalid": 4, "unmatched": 0}
+    assert r.json() == {"updated": 2, "skipped_manual": 0, "skipped_invalid": 0, "unmatched": 0}
     rows = (await db.scalars(select(Metric).where(Metric.post_id == p2.id))).all()
     got = {m.metric_name: (float(m.metric_value), m.source) for m in rows}
     assert got["views"] == (500.0, "sheet") and got["likes"] == (40.0, "sheet")
@@ -320,7 +320,8 @@ async def test_pull_skips_invalid_cells(client, db, google):
     sheet = _edit(sheet, p2.id, Views="lots", Comments=-3, Likes="", Shares=True)
     _pull_reply(google, sheet)
     r = await client.post(f"{API}/export/sheets/poa/{camp.id}/pull")
-    assert r.status_code == 200 and r.json()["skipped_invalid"] == 6 and r.json()["updated"] == 0
+    # "lots", -3 and True are invalid; the blank Likes cell is ignored, not counted.
+    assert r.status_code == 200 and r.json()["skipped_invalid"] == 3 and r.json()["updated"] == 0
     assert (await db.scalar(select(Metric).where(Metric.source == "sheet"))) is None
 
 
