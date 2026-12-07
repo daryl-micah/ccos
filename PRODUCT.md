@@ -1003,9 +1003,9 @@ Running log of scope decisions made during development.
   but the POA Shares column now shows the stored value instead of blank.
   Pulled values are `source=sheet` Metric rows, upserted per post+metric.
   **`sheet` ranks in the scrape/other tier in `pick()`** (below manual and
-  `instagram_api`, above `calculated`); owner to confirm. Manual or verified
-  values are counted as `skipped_manual`; blank, negative and non-numeric
-  cells as `skipped_invalid`; ids not in the caller's org and campaign as
+  `instagram_api`, above `calculated`); confirmed by the owner. Manual or
+  verified values are counted as `skipped_manual`; negative and non-numeric
+  cells as `skipped_invalid`; blank cells are ignored (no opinion); ids not in the caller's org and campaign as
   `unmatched`. Derived metrics are recomputed after a pull.
 
 ## 2026-12-03
