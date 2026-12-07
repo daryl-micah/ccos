@@ -974,6 +974,9 @@ Phased rollout so teams never have to abandon their current workflow.
 * Direction: Google Sheet → CCOS dashboard.
 * CCOS reads from a linked sheet and populates data.
 * Reduces manual data entry.
+* Status (2026-12-07): built as a narrow on-demand pull of the POA tab's
+  Views / Comments / Likes / Shares ("Pull from Sheet"). Linking arbitrary
+  existing sheets is not built.
 
 ## Integration Phase 3 — Full Two-Way Sync
 
@@ -986,6 +989,24 @@ Phased rollout so teams never have to abandon their current workflow.
 # Decisions Log
 
 Running log of scope decisions made during development.
+
+## 2026-12-07
+
+* **Sheets phase 2: one-way Sheet to CCOS pull** — Owner decisions: (1) the
+  source is the tab CCOS already pushed (via `SheetExport`), so no new Google
+  scope; (2) on demand only, a "Pull from Sheet" button beside the push
+  button, with no CLI or scheduled job; (3) manual CCOS entries always win.
+  Only the POA tab is pullable (the Tracker is campaign-level aggregates with
+  no per-record rows), and only Views, Comments, Likes and Shares; money,
+  payments and PAN never come in via the sheet. The POA push gains a leading
+  `CCOS ID` (post id) column so rows match reliably; xlsx/CSV are unchanged,
+  but the POA Shares column now shows the stored value instead of blank.
+  Pulled values are `source=sheet` Metric rows, upserted per post+metric.
+  **`sheet` ranks in the scrape/other tier in `pick()`** (below manual and
+  `instagram_api`, above `calculated`); confirmed by the owner. Manual or
+  verified values are counted as `skipped_manual`; negative and non-numeric
+  cells as `skipped_invalid`; blank cells are ignored (no opinion); ids not in the caller's org and campaign as
+  `unmatched`. Derived metrics are recomputed after a pull.
 
 ## 2026-12-03
 
@@ -1037,8 +1058,8 @@ Running log of scope decisions made during development.
   Google OAuth with only the `drive.file` scope; the refresh token is
   Fernet-encrypted (`GOOGLE_TOKEN_KEY`). The first push creates the
   spreadsheet and a re-sync clears and rewrites one tab only. The feature is
-  hidden while any `GOOGLE_*` setting is blank. This is a one-way push; sync
-  back into CCOS is not built.
+  hidden while any `GOOGLE_*` setting is blank. This is a push; a narrow
+  pull of POA metric cells was added on 2026-12-07 (see that entry).
 
 * **Creator scorecard with rebook verdict** — `GET
   /analytics/creators/{id}/scorecard` returns cross-campaign totals, both

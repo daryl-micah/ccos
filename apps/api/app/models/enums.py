@@ -43,6 +43,7 @@ class MetricSource(StrEnum):
     FIREBASE = "firebase"
     APPSFLYER = "appsflyer"
     BRANCH = "branch"
+    SHEET = "sheet"  # pulled back from a user-edited Google Sheet tab
     CALCULATED = "calculated"
 
 

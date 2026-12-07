@@ -75,6 +75,7 @@ export function ExportActions({
   const [sheet, setSheet] = React.useState<SheetExport | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [pulled, setPulled] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     let live = true;
@@ -119,6 +120,29 @@ export function ExportActions({
     }
   }
 
+  async function pull() {
+    setBusy(true);
+    setError(null);
+    setPulled(null);
+    try {
+      const r = await api.sheets.pull(targetId ?? "");
+      setPulled(
+        `Pulled: ${r.updated} updated, ${r.skipped_manual} kept (manual/verified), ` +
+          `${r.skipped_invalid} invalid or blank, ${r.unmatched} unmatched.`,
+      );
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        statusPromise = null;
+        setGoogle({ enabled: true, connected: false, email: null });
+        setError("Google access expired. Re-sync to reconnect.");
+      } else {
+        setError(err instanceof ApiError ? err.message : "Pull failed.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="flex flex-col items-end gap-1">
       <div className="flex flex-wrap items-center gap-2">
@@ -143,6 +167,17 @@ export function ExportActions({
             <Sheet /> {busy ? "Syncing…" : sheet ? "Re-sync" : "Export to Sheet"}
           </Button>
         ) : null}
+        {kind === "poa" && sheet && targetId ? (
+          <Button
+            size={size}
+            variant="outline"
+            onClick={pull}
+            disabled={busy}
+            title="Reads Views, Comments, Likes and Shares back from the sheet. Manual values are never overwritten."
+          >
+            <Download /> Pull from Sheet
+          </Button>
+        ) : null}
         {sheet ? (
           <a
             href={sheet.spreadsheet_url}
@@ -159,6 +194,7 @@ export function ExportActions({
           Synced {formatDate(sheet.last_synced_at)}; this tab is overwritten each sync.
         </p>
       ) : null}
+      {pulled ? <p className="text-xs text-muted-foreground">{pulled}</p> : null}
       {error ? <p className="text-xs text-destructive">{error}</p> : null}
     </div>
   );

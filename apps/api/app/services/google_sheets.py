@@ -34,6 +34,7 @@ STATE_TTL_SECONDS = 600
 # 20k rows. Our exports are hundreds of rows; chunk the update if this ever trips.
 MAX_ROWS = 20_000
 MAX_RETRIES = 3
+ID_HEADER = "CCOS ID"
 
 # Tests swap in an httpx.MockTransport; None = real network.
 transport: httpx.AsyncBaseTransport | None = None
@@ -270,6 +271,10 @@ async def push(
     headers = {"Authorization": f"Bearer {await _access_token(db, conn)}"}
     export = await get_export(db, org_id, user_id, kind, target_id)
     values = [table.headers, *[[_cell(v) for v in row] for row in table.rows]]
+    if table.ids is not None:  # pullable kind: leading id column so a pull can match rows
+        values = [[ID_HEADER, *values[0]]] + [
+            [i, *r] for i, r in zip(table.ids, values[1:], strict=True)
+        ]
 
     async with _client() as c:
         sid = export.spreadsheet_id if export else None
@@ -338,3 +343,22 @@ async def push(
     export.row_count = len(table.rows)
     await db.flush()
     return export
+
+
+async def read_tab(db: AsyncSession, org_id: str, user_id: str, export: SheetExport) -> list[list]:
+    """Current cell values of the exported tab (numbers as numbers), header row first."""
+    conn = await get_connection(db, org_id, user_id)
+    if conn is None:
+        raise NotConnected
+    headers = {"Authorization": f"Bearer {await _access_token(db, conn)}"}
+    async with _client() as c:
+        resp = await _call(
+            c,
+            "GET",
+            f"{SHEETS_URL}/{export.spreadsheet_id}/values/{quote(_a1(export.tab), safe='')}",
+            params={"valueRenderOption": "UNFORMATTED_VALUE"},
+            headers=headers,
+        )
+    if resp.status_code in (403, 404):
+        raise SheetsError("The spreadsheet is gone or no longer accessible. Push again first.")
+    return _ok(resp).get("values", [])

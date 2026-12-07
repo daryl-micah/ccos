@@ -19,6 +19,7 @@ from app.core.auth import Tenant, get_tenant
 from app.core.config import settings
 from app.core.database import get_db
 from app.services import google_sheets as gs
+from app.services import sheet_pull
 from app.services.reports import TABLES, rows_for
 
 router = APIRouter(tags=["google"])
@@ -161,6 +162,41 @@ async def push_sheet_export(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     try:
         return await gs.push(db, tenant.org_id, tenant.user_id, kind, target_id, table)
+    except gs.NotConnected as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Connect your Google account") from exc
+    except gs.SheetsError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Could not reach Google") from exc
+
+
+class SheetPullOut(BaseModel):
+    updated: int
+    skipped_manual: int
+    skipped_invalid: int
+    unmatched: int
+
+
+@router.post(
+    "/export/sheets/poa/{target_id}/pull",
+    response_model=SheetPullOut,
+    dependencies=[Depends(_enabled)],
+)
+async def pull_sheet_export(
+    target_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    tenant: Tenant = Depends(get_tenant),
+):
+    """Read views/comments/likes/shares back from the caller's pushed POA tab.
+
+    Manual (and verified) values are never overwritten. 409 = reconnect Google.
+    """
+    export = await gs.get_export(db, tenant.org_id, tenant.user_id, "poa", target_id)
+    if export is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Push this export to a sheet first")
+    try:
+        values = await gs.read_tab(db, tenant.org_id, tenant.user_id, export)
+        return await sheet_pull.pull(db, tenant.org_id, export, values)
     except gs.NotConnected as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, "Connect your Google account") from exc
     except gs.SheetsError as exc:
