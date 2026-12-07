@@ -69,8 +69,8 @@ Heroku container registry via `.github/workflows/deploy.yml` (api + web). `Caddy
 - **UUID PKs** on every entity.
 - **Soft delete** everywhere (`deleted_at`; `crud.py` sets it instead of deleting). **Cascade soft delete exists**: `crud.remove()` recurses Campaign → CampaignInfluencer → Deliverable/Post/Metric/Insight; `crud.restore()` reverses it.
 - **Generic metric table** — all measurements in `Metric` (name/value/source/scope). No per-entity metric columns.
-- **Manual overrides always win.** Precedence is manual > `instagram_api` > scrape/other > `calculated`, via `metric_engine.pick()`; use it instead of ad-hoc "manual or newest".
-- **`source`** tracks origin: `manual`, `instagram` (instagrapi scrape), `instagram_api` (creator-authorized Graph API, shown as "Verified"; users cannot create it via `/metrics`), `youtube`, `calculated`, etc.
+- **Manual overrides always win.** Precedence is manual > `instagram_api` > scrape/other (incl. `sheet`) > `calculated`, via `metric_engine.pick()`; use it instead of ad-hoc "manual or newest".
+- **`source`** tracks origin: `manual`, `instagram` (instagrapi scrape), `instagram_api` (creator-authorized Graph API, shown as "Verified"; users cannot create it via `/metrics`), `youtube`, `sheet` (pulled from the user's pushed POA Google Sheet tab via `services/sheet_pull.py`, `POST /export/sheets/poa/{campaign}/pull`; views/comments/likes/shares only, never over manual/`instagram_api`; the POA push carries a leading `CCOS ID` column), `calculated`, etc.
 - **Instagram tokens** live Fernet-encrypted in `instagram_connections.access_token_enc` (`INSTAGRAM_TOKEN_KEY`, comma-separated for rotation). Never log or return them.
 - **Two engagement rates** — `engagement_rate` (÷ followers) and `engagement_rate_reach` (÷ views); both include shares in the numerator.
 - **Derived metrics** (ER, CPV, CPM, CPA, ROAS) stored as `source=calculated`, upserted in place.
