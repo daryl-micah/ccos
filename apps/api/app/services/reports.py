@@ -29,6 +29,7 @@ from app.models import (
     Metric,
     Post,
 )
+from app.services.metric_engine import pick
 
 # Insight metrics surfaced as columns in the summary / posts sheets.
 KEY_METRICS = [
@@ -440,6 +441,9 @@ class Table:
     stem: str  # download filename without extension
     headers: list[str]
     rows: list[list]
+    # Stable record id per row ("" = none), only for pullable kinds. Sheets push prepends it
+    # as a "CCOS ID" column; xlsx/CSV ignore it.
+    ids: list[str] | None = None
 
 
 async def creators_table(
@@ -574,6 +578,7 @@ async def poa_table(db: AsyncSession, org_id: str, campaign_id: uuid.UUID | None
     deliv_by_id = {d.id: d for ds in b.deliv_by_ci.values() for d in ds}
 
     rows: list[list] = []
+    ids: list[str] = []
 
     for ci in b.cis:
         inf = b.influencers.get(ci.influencer_id)
@@ -617,12 +622,14 @@ async def poa_table(db: AsyncSession, org_id: str, campaign_id: uuid.UUID | None
                     "",
                 ]
             )
+            ids.append("")
             continue
 
         for p in posts:
-            latest: dict[str, float] = {}
+            by_name: dict[str, list[Metric]] = defaultdict(list)
             for m in b.metrics_by_post.get(p.id, []):
-                latest[m.metric_name] = float(m.metric_value)
+                by_name[m.metric_name].append(m)
+            latest = {n: float(pick(ms).metric_value) for n, ms in by_name.items()}
             views = latest.get("views")
             deliv = deliv_by_id.get(p.deliverable_id) if p.deliverable_id else None
             content_type = (deliv.type if deliv else None) or category
@@ -644,16 +651,17 @@ async def poa_table(db: AsyncSession, org_id: str, campaign_id: uuid.UUID | None
                     views if views is not None else "",
                     latest.get("comments", ""),
                     latest.get("likes", ""),
-                    "",  # Shares — not tracked
+                    latest.get("shares", ""),
                     latest.get("engagement_rate", ""),
                     cpv,
                     "",  # Performance cuts — not tracked
                     "",  # Leads Generated — not tracked
                 ]
             )
+            ids.append(str(p.id))
 
     slug = _slug(b.campaign.name)
-    return Table("POA - Supply", f"{b.campaign.name} - POA", f"{slug}_poa", POA_HEADERS, rows)
+    return Table("POA - Supply", f"{b.campaign.name} - POA", f"{slug}_poa", POA_HEADERS, rows, ids)
 
 
 async def tracker_table(

@@ -142,3 +142,19 @@ async def test_er_uses_api_winner_once_per_post(db):
     assert float(rates["engagement_rate"].metric_value) == 10.0  # 100 / 1000, API wins both
     await recompute_for_ci(db, ci, ORG)
     assert (await _calc(db, ci))["engagement_rate"] == 10.0  # likes counted once per post
+
+
+def test_pick_ranks_sheet_below_manual_and_api_above_calculated():
+    now = datetime.now(UTC)
+    rows = [
+        Metric(metric_name="v", metric_value=v, source=s, org_id=ORG, captured_at=now)
+        for v, s in [
+            (1, MetricSource.CALCULATED),
+            (2, MetricSource.SHEET),
+            (3, MetricSource.INSTAGRAM_API),
+            (4, MetricSource.MANUAL),
+        ]
+    ]
+    assert pick(rows).source == MetricSource.MANUAL
+    assert pick(rows[:3]).source == MetricSource.INSTAGRAM_API
+    assert pick(rows[:2]).source == MetricSource.SHEET

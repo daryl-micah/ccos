@@ -9,7 +9,15 @@ from sqlalchemy import select
 
 from app.core.auth import Tenant
 from app.core.config import settings
-from app.models import GoogleConnection, SheetExport
+from app.models import (
+    Campaign,
+    CampaignInfluencer,
+    GoogleConnection,
+    Influencer,
+    Metric,
+    Post,
+    SheetExport,
+)
 from app.services import google_sheets as gs
 from tests.conftest import ORG_A, ORG_B
 from tests.test_exports import API, seed
@@ -222,3 +230,122 @@ async def test_disabled_when_unconfigured(client, monkeypatch):
 
 async def test_unknown_kind_404(client, google):
     assert (await client.post(f"{API}/export/sheets/nope")).status_code == 404
+
+
+async def _pushed_poa(client, db, google):
+    """Seed + push the POA tab; returns (campaign, the sheet as pushed)."""
+    camp = await seed(db)
+    await _connect(client)
+    assert (await client.post(f"{API}/export/sheets/poa/{camp.id}")).status_code == 200
+    written = google.values["/v4/spreadsheets/sheet1/values/'POA - Supply'!A1"]
+    assert written[0][0] == "CCOS ID"
+    return camp, written
+
+
+async def _add_post(db, camp, org=ORG_A.org_id, campaign_id=None):
+    ci = await db.scalar(
+        select(CampaignInfluencer).where(CampaignInfluencer.campaign_id == camp.id).limit(1)
+    )
+    post = Post(campaign_influencer_id=ci.id, url="https://instagram.com/p/2", org_id=org)
+    db.add(post)
+    await db.commit()
+    return post
+
+
+def _pull_reply(google, values):
+    google.once[("GET", "/values/'POA - Supply'")] = httpx.Response(200, json={"values": values})
+
+
+def _edit(written, post_id, **cells):
+    """Copy of the pushed sheet with ``cells`` (header -> value) set on the row of ``post_id``."""
+    out = [list(r) for r in written]
+    row = next(r for r in out if r[0] == str(post_id))
+    for header, value in cells.items():
+        row[out[0].index(header)] = value
+    return out
+
+
+async def test_push_poa_adds_id_column_and_xlsx_csv_unchanged(client, db, google):
+    camp, written = await _pushed_poa(client, db, google)
+    assert written[0][1] == "Live Month" and len(written[1]) == len(written[0])
+    csv = (await client.get(f"{API}/export/campaigns/{camp.id}/poa?format=csv")).text
+    assert "CCOS ID" not in csv
+
+
+async def test_pull_updates_metrics_and_recomputes(client, db, google):
+    camp, written = await _pushed_poa(client, db, google)
+    p2 = await _add_post(db, camp)
+    # Pushed before p2 existed: add its row by hand, as a user pasting a row would not; use id.
+    sheet = [*written, [str(p2.id), *[""] * (len(written[0]) - 1)]]
+    sheet = _edit(sheet, p2.id, Views=500, Likes="40")
+    _pull_reply(google, sheet)
+    r = await client.post(f"{API}/export/sheets/poa/{camp.id}/pull")
+    assert r.status_code == 200, r.text
+    assert r.json() == {"updated": 2, "skipped_manual": 0, "skipped_invalid": 4, "unmatched": 0}
+    rows = (await db.scalars(select(Metric).where(Metric.post_id == p2.id))).all()
+    got = {m.metric_name: (float(m.metric_value), m.source) for m in rows}
+    assert got["views"] == (500.0, "sheet") and got["likes"] == (40.0, "sheet")
+    assert got["engagement_rate_reach"] == (8.0, "calculated")  # recompute ran
+
+    pid2 = p2.id
+    _pull_reply(google, _edit(sheet, pid2, Views=600))  # re-pull updates in place
+    await client.post(f"{API}/export/sheets/poa/{camp.id}/pull")
+    db.expire_all()
+    views = (
+        await db.scalars(
+            select(Metric).where(Metric.post_id == pid2, Metric.metric_name == "views")
+        )
+    ).all()
+    assert [float(v.metric_value) for v in views] == [600.0]
+
+
+async def test_pull_never_overwrites_manual(client, db, google):
+    camp, written = await _pushed_poa(client, db, google)
+    p1 = await db.scalar(select(Post))
+    _pull_reply(google, _edit(written, p1.id, Views=9999))
+    r = await client.post(f"{API}/export/sheets/poa/{camp.id}/pull")
+    assert r.json()["skipped_manual"] == 1 and r.json()["updated"] == 0
+    rows = (
+        await db.scalars(
+            select(Metric).where(Metric.post_id == p1.id, Metric.metric_name == "views")
+        )
+    ).all()
+    assert [(float(m.metric_value), m.source) for m in rows] == [(2000.0, "manual")]
+
+
+async def test_pull_skips_invalid_cells(client, db, google):
+    camp, written = await _pushed_poa(client, db, google)
+    p2 = await _add_post(db, camp)
+    sheet = [*written, [str(p2.id), *[""] * (len(written[0]) - 1)]]
+    sheet = _edit(sheet, p2.id, Views="lots", Comments=-3, Likes="", Shares=True)
+    _pull_reply(google, sheet)
+    r = await client.post(f"{API}/export/sheets/poa/{camp.id}/pull")
+    assert r.status_code == 200 and r.json()["skipped_invalid"] == 6 and r.json()["updated"] == 0
+    assert (await db.scalar(select(Metric).where(Metric.source == "sheet"))) is None
+
+
+async def test_pull_rejects_other_orgs_and_garbage_ids(client, db, google):
+    camp, written = await _pushed_poa(client, db, google)
+    other = Campaign(name="Theirs", org_id=ORG_B.org_id)
+    inf = Influencer(name="x", org_id=ORG_B.org_id)
+    db.add_all([other, inf])
+    await db.flush()
+    ci = CampaignInfluencer(campaign_id=other.id, influencer_id=inf.id, org_id=ORG_B.org_id)
+    db.add(ci)
+    await db.flush()
+    theirs = Post(campaign_influencer_id=ci.id, url="https://x/p/9", org_id=ORG_B.org_id)
+    db.add(theirs)
+    await db.commit()
+    blank = [""] * (len(written[0]) - 1)
+    sheet = [*written, [str(theirs.id), *blank], ["not-a-uuid", *blank]]
+    sheet = _edit(sheet, theirs.id, Views=1)
+    _pull_reply(google, sheet)
+    r = await client.post(f"{API}/export/sheets/poa/{camp.id}/pull")
+    assert r.json()["unmatched"] == 2 and r.json()["updated"] == 0
+    assert (await db.scalar(select(Metric).where(Metric.post_id == theirs.id))) is None
+
+
+async def test_pull_other_orgs_export_404(client, db, google, as_org):
+    camp, _ = await _pushed_poa(client, db, google)
+    as_org(ORG_B)
+    assert (await client.post(f"{API}/export/sheets/poa/{camp.id}/pull")).status_code == 404

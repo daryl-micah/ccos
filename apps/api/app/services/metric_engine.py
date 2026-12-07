@@ -37,6 +37,7 @@ POST_ENGAGEMENT_COMPONENTS = ("likes", "comments", "shares")
 _SOURCE_RANK = {
     MetricSource.MANUAL: 0,
     MetricSource.INSTAGRAM_API: 1,
+    MetricSource.SHEET: 2,  # same tier as scrape/other: below manual + verified, above calculated
     MetricSource.CALCULATED: 3,
 }
 
