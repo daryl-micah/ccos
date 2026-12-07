@@ -417,6 +417,9 @@ export const api = {
     /** Push (first time: create) the export to Google Sheets. 409 = connect Google first. */
     push: (kind: SheetKind, targetId?: string) =>
       request<SheetExport>(sheetPath(kind, targetId), { method: "POST" }),
+    /** Read views/comments/likes/shares back from the pushed POA tab (manual values win). */
+    pull: (targetId: string) =>
+      request<SheetPullResult>(`/export/sheets/poa/${targetId}/pull`, { method: "POST" }),
   },
 };
 
@@ -442,6 +445,13 @@ export interface SheetExport {
   tab: string;
   last_synced_at: string | null;
   row_count: number;
+}
+
+export interface SheetPullResult {
+  updated: number;
+  skipped_manual: number;
+  skipped_invalid: number;
+  unmatched: number;
 }
 
 export interface ImportResult {
